@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_engine_unavailable">内核不可用</string>
+    <string name="session_subtitle_label">字幕 %1$d</string>
+    <string name="session_retry_software">解码失败，已改用软件解码重试</string>
+    <string name="session_playback_failed">播放失败：%1$s</string>
+    <string name="session_switching_engine">正在切换内核…</string>
+    <string name="session_fallback_unavailable">备用内核不可用</string>
+    <string name="session_fallback_system">已切换至系统兼容引擎播放</string>
+    <string name="session_system_decoder_label">系统兼容引擎</string>
+</resources>

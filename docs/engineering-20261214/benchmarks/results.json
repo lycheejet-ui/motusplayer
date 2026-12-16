@@ -1,0 +1,214 @@
+{
+  "runs": {
+    "baseline": {
+      "srt-1000": [
+        {
+          "median_ms": 4.651875,
+          "p90_ms": 5.474958,
+          "allocated_bytes_per_call": 7933336
+        },
+        {
+          "median_ms": 4.35475,
+          "p90_ms": 4.77575,
+          "allocated_bytes_per_call": 7797205
+        },
+        {
+          "median_ms": 4.481958,
+          "p90_ms": 6.697333,
+          "allocated_bytes_per_call": 7786669
+        }
+      ],
+      "ass-1000": [
+        {
+          "median_ms": 3.940958,
+          "p90_ms": 4.411459,
+          "allocated_bytes_per_call": 7371249
+        },
+        {
+          "median_ms": 3.9955,
+          "p90_ms": 4.962708,
+          "allocated_bytes_per_call": 7368640
+        },
+        {
+          "median_ms": 4.086541,
+          "p90_ms": 5.048916,
+          "allocated_bytes_per_call": 7367645
+        }
+      ],
+      "srt-10000": [
+        {
+          "median_ms": 27.782792,
+          "p90_ms": 28.811583,
+          "allocated_bytes_per_call": 75734349
+        },
+        {
+          "median_ms": 29.076708,
+          "p90_ms": 30.259625,
+          "allocated_bytes_per_call": 75254349
+        },
+        {
+          "median_ms": 29.37575,
+          "p90_ms": 30.6515,
+          "allocated_bytes_per_call": 75254349
+        }
+      ],
+      "ass-10000": [
+        {
+          "median_ms": 26.564458,
+          "p90_ms": 27.432167,
+          "allocated_bytes_per_call": 72508157
+        },
+        {
+          "median_ms": 28.409458,
+          "p90_ms": 28.893709,
+          "allocated_bytes_per_call": 72508157
+        },
+        {
+          "median_ms": 27.729125,
+          "p90_ms": 28.258042,
+          "allocated_bytes_per_call": 72508157
+        }
+      ]
+    },
+    "current": {
+      "srt-1000": [
+        {
+          "median_ms": 2.523667,
+          "p90_ms": 2.708041,
+          "allocated_bytes_per_call": 4217041
+        },
+        {
+          "median_ms": 2.408417,
+          "p90_ms": 2.518833,
+          "allocated_bytes_per_call": 4218659
+        },
+        {
+          "median_ms": 2.461917,
+          "p90_ms": 2.579625,
+          "allocated_bytes_per_call": 4218983
+        }
+      ],
+      "ass-1000": [
+        {
+          "median_ms": 2.683666,
+          "p90_ms": 2.947333,
+          "allocated_bytes_per_call": 3693587
+        },
+        {
+          "median_ms": 2.714625,
+          "p90_ms": 2.993541,
+          "allocated_bytes_per_call": 3696824
+        },
+        {
+          "median_ms": 2.906708,
+          "p90_ms": 3.292,
+          "allocated_bytes_per_call": 3696656
+        }
+      ],
+      "srt-10000": [
+        {
+          "median_ms": 15.980583,
+          "p90_ms": 16.824709,
+          "allocated_bytes_per_call": 41494349
+        },
+        {
+          "median_ms": 15.977625,
+          "p90_ms": 17.657833,
+          "allocated_bytes_per_call": 41494349
+        },
+        {
+          "median_ms": 16.334625,
+          "p90_ms": 18.800334,
+          "allocated_bytes_per_call": 41494349
+        }
+      ],
+      "ass-10000": [
+        {
+          "median_ms": 16.255125,
+          "p90_ms": 16.946583,
+          "allocated_bytes_per_call": 37708157
+        },
+        {
+          "median_ms": 16.48425,
+          "p90_ms": 17.523209,
+          "allocated_bytes_per_call": 37708157
+        },
+        {
+          "median_ms": 16.368375,
+          "p90_ms": 18.026042,
+          "allocated_bytes_per_call": 37708157
+        }
+      ]
+    }
+  },
+  "summary": {
+    "ass-1000": {
+      "median_ms": {
+        "before": 3.9955,
+        "after": 2.714625,
+        "reduction_percent": 32.05794018270554
+      },
+      "p90_ms": {
+        "before": 4.962708,
+        "after": 2.993541,
+        "reduction_percent": 39.67928397157359
+      },
+      "allocated_bytes_per_call": {
+        "before": 7368640,
+        "after": 3696656,
+        "reduction_percent": 49.83258783167586
+      }
+    },
+    "ass-10000": {
+      "median_ms": {
+        "before": 27.729125,
+        "after": 16.368375,
+        "reduction_percent": 40.9704597602701
+      },
+      "p90_ms": {
+        "before": 28.258042,
+        "after": 17.523209,
+        "reduction_percent": 37.98859453885729
+      },
+      "allocated_bytes_per_call": {
+        "before": 72508157,
+        "after": 37708157,
+        "reduction_percent": 47.99460011099165
+      }
+    },
+    "srt-1000": {
+      "median_ms": {
+        "before": 4.481958,
+        "after": 2.461917,
+        "reduction_percent": 45.070502668699696
+      },
+      "p90_ms": {
+        "before": 5.474958,
+        "after": 2.579625,
+        "reduction_percent": 52.883200199891945
+      },
+      "allocated_bytes_per_call": {
+        "before": 7797205,
+        "after": 4218659,
+        "reduction_percent": 45.89524066636699
+      }
+    },
+    "srt-10000": {
+      "median_ms": {
+        "before": 29.076708,
+        "after": 15.980583,
+        "reduction_percent": 45.03991648573147
+      },
+      "p90_ms": {
+        "before": 30.259625,
+        "after": 17.657833,
+        "reduction_percent": 41.64556566712244
+      },
+      "allocated_bytes_per_call": {
+        "before": 75254349,
+        "after": 41494349,
+        "reduction_percent": 44.86119466663647
+      }
+    }
+  }
+}

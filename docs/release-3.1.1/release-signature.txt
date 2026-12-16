@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Motus Player, OU=Release, O=Motus, L=Shenzhen, ST=Guangdong, C=CN
+Signer #1 certificate SHA-256 digest: b0c7fa041eb7e5b0833327d6fe160254cd6d3714621a178473820878e84a947f
+Signer #1 certificate SHA-1 digest: 6022ada76676a760b9b061e269d386590b04c7ed
+Signer #1 certificate MD5 digest: 51cfc2a69a027e5db817c141826b0e64
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: b5e90505ed49b00d67de1944ff0d23c1552fa3f18b2dfcb600c07a984f0559ab
+Signer #1 public key SHA-1 digest: 7e53ed78455909a15cbb53720afd429158153b96
+Signer #1 public key MD5 digest: 2fbb08c14039dd619f6343d040913d4b

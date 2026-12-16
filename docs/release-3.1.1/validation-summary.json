@@ -1,0 +1,221 @@
+{
+  "version_name": "3.1.1",
+  "version_code": 311,
+  "application_id": "com.motusplayer",
+  "release_apk_built_at": "2026-12-15T00:03:45.446395+08:00",
+  "jdk": "17.0.21",
+  "gradle": "8.13",
+  "offline": true,
+  "debug_and_release_builds": "passed",
+  "release_minification_and_resource_shrinking": true,
+  "apk_signature_and_alignment_checks": "passed",
+  "release_certificate_matches_previous_release": true,
+  "release_signer_sha256": [
+    "b0c7fa041eb7e5b0833327d6fe160254cd6d3714621a178473820878e84a947f"
+  ],
+  "lint": {
+    "debug": {
+      "Warning": 91
+    },
+    "release": {
+      "Warning": 52
+    }
+  },
+  "test_tasks": "passed; unchanged test tasks reused Gradle up-to-date results",
+  "test_reports": [
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.CarModeRulesTest.xml",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.EngineResolutionTest.xml",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.EpisodeResolverTest.xml",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.FallbackPolicyTest.xml",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.PlaybackStateWithoutProgressTest.xml",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.PreferenceResolverTest.xml",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.ResumeRulesTest.xml",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.SubtitleDiscoveryTest.xml",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.SubtitleEncodingTest.xml",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.SubtitleTimelineTest.xml",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "core-model/build/test-results/test/TEST-com.motusplayer.core.TrackMatchingTest.xml",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "engine-media3/build/test-results/testDebugUnitTest/TEST-com.motusplayer.engine.media3.CodecSelectionTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "engine-media3/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.engine.media3.CodecSelectionTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "engine-mpv/build/test-results/testDebugUnitTest/TEST-com.motusplayer.engine.mpv.MpvOptionsTest.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "engine-mpv/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.engine.mpv.MpvOptionsTest.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "library/build/test-results/testDebugUnitTest/TEST-com.motusplayer.library.MediaDaoDeleteMissingTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "library/build/test-results/testDebugUnitTest/TEST-com.motusplayer.library.MediaStoreScannerTest.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "library/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.library.MediaDaoDeleteMissingTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "library/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.library.MediaStoreScannerTest.xml",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "settings/build/test-results/testDebugUnitTest/TEST-com.motusplayer.settings.SettingsRepositoryTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "settings/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.settings.SettingsRepositoryTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "source/build/test-results/testDebugUnitTest/TEST-com.motusplayer.source.LocalSafProviderTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "source/build/test-results/testDebugUnitTest/TEST-com.motusplayer.source.SubtitleLoaderTest.xml",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "source/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.source.LocalSafProviderTest.xml",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "report": "source/build/test-results/testReleaseUnitTest/TEST-com.motusplayer.source.SubtitleLoaderTest.xml",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "unique_test_cases": 133,
+  "release_device_installation": "not verified; previous emulator installation uses a different signer",
+  "artifacts": [
+    {
+      "file": "MotusPlayer-v3.1.1-release.apk",
+      "bytes": 46091806,
+      "sha256": "1a83609229be43fb27ceff520e924d60c9758b8cbe6f769f848e83911da5f8dc"
+    },
+    {
+      "file": "MotusPlayer-v3.1.1-debug.apk",
+      "bytes": 66434617,
+      "sha256": "8ec093d5f49dc1b221b311db48a4ba8c485f412aa0d25c8ee50ba17684975bca"
+    },
+    {
+      "file": "MotusPlayer-v3.1.1-release.apk.zip",
+      "bytes": 22538814,
+      "sha256": "57110e5d63607b364005bdc73e786e336ea1511350c29e126700d9e2c2baff5a"
+    }
+  ]
+}

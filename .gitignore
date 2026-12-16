@@ -1,0 +1,48 @@
+# ── 构建产物 ─────────────────────────────────────────
+build/
+*/build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# ── 本机环境（含绝对路径，不可移植）────────────────────
+local.properties
+
+# ── 签名材料（严禁入库）──────────────────────────────
+keystore.properties
+keystore/
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# ── IDE ──────────────────────────────────────────────
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.fleet/
+
+# ── 系统 ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*~
+*.swp
+
+# ── 日志与临时文件 ────────────────────────────────────
+*.log
+*.hprof
+*.jfr
+/tmp/
+.cxx/
+
+# ── 性能/验证产物的原始体积文件 ────────────────────────
+docs/**/profiles/

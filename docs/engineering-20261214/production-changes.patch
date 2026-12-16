@@ -1,0 +1,570 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -85,8 +85,8 @@
+     }
+ 
+     lint {
+-        abortOnError = false
+-        checkReleaseBuilds = false
++        abortOnError = true
++        checkReleaseBuilds = true
+     }
+ }
+ 
+--- a/core-model/build.gradle.kts
++++ b/core-model/build.gradle.kts
+@@ -24,3 +24,14 @@
+     testImplementation(libs.junit)
+     testImplementation(libs.kotlinx.coroutines.test)
+ }
++
++// Explicit opt-in benchmark, kept out of the unit-test lifecycle.
++tasks.register<JavaExec>("benchmarkSubtitles") {
++    dependsOn("testClasses")
++    classpath = sourceSets["test"].runtimeClasspath
++    mainClass.set("com.motusplayer.core.SubtitleTimelineBenchmark")
++    jvmArgs("-Xms512m", "-Xmx512m")
++    providers.gradleProperty("benchmarkProfile").orNull?.let { path ->
++        jvmArgs("-XX:StartFlightRecording=filename=$path,settings=profile,dumponexit=true")
++    }
++}
+--- a/core-model/src/main/java/com/motusplayer/core/model/SubtitleTimeline.kt
++++ b/core-model/src/main/java/com/motusplayer/core/model/SubtitleTimeline.kt
+@@ -15,10 +15,10 @@
+ object SubtitleTimeline {
+ 
+     /** SRT / VTT：`HH:MM:SS,mmm` 或 `H:MM:SS.mmm` */
+-    private val SRT_TIME = Regex("""(\d{1,2}):(\d{2}):(\d{2})([.,])(\d{1,3})""")
++    private val SRT_TIME = Regex("""(?<![\d:])(?:(\d{1,9}):)?(\d{2}):(\d{2})([.,])(\d{1,3})(?!\d)""")
+ 
+     /** ASS / SSA：`H:MM:SS.cc` */
+-    private val ASS_TIME = Regex("""(\d{1,2}):(\d{2}):(\d{2})\.(\d{2})""")
++    private val ASS_TIME = Regex("""(?<![\d:])(\d{1,9}):(\d{2}):(\d{2})\.(\d{2})(?!\d)""")
+ 
+     /**
+      * 平移 SRT / VTT 时间轴。
+@@ -35,7 +35,7 @@
+                     s = m.groupValues[3], frac = m.groupValues[5], fracDigits = 3
+                 )
+                 val sep = m.groupValues[4][0]
+-                formatSrt((ms + delayMs).coerceAtLeast(0L), separator = sep)
++                formatSrt(shiftMillis(ms, delayMs), separator = sep)
+             }
+         }
+     }
+@@ -55,7 +55,7 @@
+                     h = m.groupValues[1], m = m.groupValues[2],
+                     s = m.groupValues[3], frac = m.groupValues[4], fracDigits = 2
+                 )
+-                formatAss((ms + delayMs).coerceAtLeast(0L))
++                formatAss(shiftMillis(ms, delayMs))
+             }
+         }
+     }
+@@ -72,15 +72,23 @@
+     private fun toMillis(h: String, m: String, s: String, frac: String, fracDigits: Int): Long {
+         val fraction = frac.padEnd(fracDigits, '0').take(fracDigits).toLongOrNull() ?: 0L
+         val ms = if (fracDigits == 2) fraction * 10 else fraction
+-        return h.toLong() * 3_600_000L + m.toLong() * 60_000L + s.toLong() * 1_000L + ms
++        return (h.toLongOrNull() ?: 0L) * 3_600_000L + m.toLong() * 60_000L + s.toLong() * 1_000L + ms
+     }
++
++    // Saturate positive overflow; timestamps and negative delays cannot underflow Long.
++    private fun shiftMillis(ms: Long, delayMs: Long): Long =
++        if (delayMs > 0 && ms > Long.MAX_VALUE - delayMs) Long.MAX_VALUE
++        else (ms + delayMs).coerceAtLeast(0L)
++
++    // Subtitle syntax always uses ASCII digits, regardless of the device locale.
++    private fun twoDigits(value: Long): String = if (value < 10) "0$value" else value.toString()
+ 
+     private fun formatSrt(ms: Long, separator: Char): String {
+         val h = ms / 3_600_000
+         val m = (ms % 3_600_000) / 60_000
+         val s = (ms % 60_000) / 1_000
+         val milli = ms % 1_000
+-        return "%02d:%02d:%02d%c%03d".format(h, m, s, separator, milli)
++        return "${h.toString().padStart(2, '0')}:${twoDigits(m)}:${twoDigits(s)}$separator${milli.toString().padStart(3, '0')}"
+     }
+ 
+     private fun formatAss(ms: Long): String {
+@@ -88,6 +96,6 @@
+         val m = (ms % 3_600_000) / 60_000
+         val s = (ms % 60_000) / 1_000
+         val cs = (ms % 1_000) / 10
+-        return "%d:%02d:%02d.%02d".format(h, m, s, cs)
++        return "$h:${twoDigits(m)}:${twoDigits(s)}.${twoDigits(cs)}"
+     }
+ }
+--- a/feature-ui/src/main/java/com/motusplayer/ui/home/HomeViewModel.kt
++++ b/feature-ui/src/main/java/com/motusplayer/ui/home/HomeViewModel.kt
+@@ -7,6 +7,7 @@
+ import android.net.Uri
+ import android.os.Build
+ import android.provider.MediaStore
++import android.util.Log
+ import androidx.lifecycle.AndroidViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.motusplayer.core.model.GlobalSettings
+@@ -17,6 +18,8 @@
+ import com.motusplayer.library.MediaRepository
+ import com.motusplayer.library.scan.MediaStoreScanner
+ import com.motusplayer.settings.SettingsRepository
++import com.motusplayer.ui.R
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.SharingStarted
+@@ -119,10 +122,18 @@
+ 
+     fun scan() {
+         if (_scanning.value) return
+-        viewModelScope.launch {
+-            _scanning.value = true
+-            runCatching { scanner.scan() }
+-            _scanning.value = false
++        _scanning.value = true
++        viewModelScope.launch {
++            try {
++                scanner.scan()
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Log.w("HomeViewModel", "Media library scan failed", e)
++                _toast.value = getApplication<Application>().getString(R.string.library_scan_failed)
++            } finally {
++                _scanning.value = false
++            }
+         }
+     }
+ 
+--- a/feature-ui/src/main/java/com/motusplayer/ui/player/PlayerViewModel.kt
++++ b/feature-ui/src/main/java/com/motusplayer/ui/player/PlayerViewModel.kt
+@@ -339,23 +339,15 @@
+ 
+     fun setSubtitleFontSize(sp: Float) {
+         viewModelScope.launch {
+-            settingsRepository.update { s ->
+-                val clamped = sp.coerceIn(12f, 36f)
+-                val updated = s.copy(subtitleFontSizeSp = clamped)
+-                session.setSubtitleStyle(updated.toSubStyle())
+-                updated
+-            }
++            settingsRepository.update { it.copy(subtitleFontSizeSp = sp.coerceIn(12f, 36f)) }
++            session.setSubtitleStyle(settingsRepository.current().toSubStyle())
+         }
+     }
+ 
+     fun setSubtitleBottomMargin(dp: Float) {
+         viewModelScope.launch {
+-            settingsRepository.update { s ->
+-                val clamped = dp.coerceIn(8f, 200f)
+-                val updated = s.copy(subtitleBottomMarginDp = clamped)
+-                session.setSubtitleStyle(updated.toSubStyle())
+-                updated
+-            }
++            settingsRepository.update { it.copy(subtitleBottomMarginDp = dp.coerceIn(8f, 200f)) }
++            session.setSubtitleStyle(settingsRepository.current().toSubStyle())
+         }
+     }
+ 
+--- a/library/src/main/java/com/motusplayer/library/MediaRepository.kt
++++ b/library/src/main/java/com/motusplayer/library/MediaRepository.kt
+@@ -110,6 +110,13 @@
+ 
+     // ── 写入（扫描器使用）──────────────────────────────────────────────
+ 
++    suspend fun synchronizeScan(sourceId: String, items: List<MediaEntity>) {
++        // An empty MediaStore response can mean revoked/limited access. Preserve
++        // the existing conservative behavior instead of treating it as deletion.
++        if (items.isEmpty()) return
++        dao.synchronizeScan(sourceId, items)
++    }
++
+     suspend fun upsertAll(items: List<MediaEntity>): Int = dao.insertAll(items).size
+ 
+     suspend fun syncMetadata(items: List<MediaEntity>) {
+--- a/library/src/main/java/com/motusplayer/library/SubtitleFacade.kt
++++ b/library/src/main/java/com/motusplayer/library/SubtitleFacade.kt
+@@ -6,6 +6,7 @@
+ import com.motusplayer.core.model.SubtitleDiscovery
+ import com.motusplayer.library.scan.LocalSiblingSource
+ import com.motusplayer.source.subtitle.SubtitleLoader
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ 
+@@ -31,7 +32,7 @@
+         languagePreference: List<String> = SubtitleDiscovery.DEFAULT_LANGUAGE_PREFERENCE
+     ): List<PreparedSubtitle> = withContext(Dispatchers.IO) {
+         if (!item.isLocal) return@withContext emptyList()
+-        runCatching {
++        try {
+             val siblings = siblingSource.siblings(item.folderPath)
+             loader.prepare(
+                 videoName = item.displayName,
+@@ -40,7 +41,11 @@
+                 delayMs = delayMs,
+                 charsetOverride = charsetOverride
+             )
+-        }.getOrElse { emptyList() }
++        } catch (e: CancellationException) {
++            throw e
++        } catch (_: Exception) {
++            emptyList()
++        }
+     }
+ 
+     suspend fun prepareExternalUri(
+--- a/library/src/main/java/com/motusplayer/library/db/Daos.kt
++++ b/library/src/main/java/com/motusplayer/library/db/Daos.kt
+@@ -129,6 +129,15 @@
+         }
+     }
+ 
++    /** Publish one scan atomically so observers never see a partially updated library. */
++    @Transaction
++    suspend fun synchronizeScan(sourceId: String, items: List<MediaEntity>) {
++        require(items.all { it.sourceId == sourceId }) { "Scan contains a different media source" }
++        insertAll(items)
++        syncMetadataAll(items)
++        deleteMissingSafe(sourceId, items.map { it.path })
++    }
++
+     @Query("DELETE FROM media WHERE sourceId = :sourceId AND path NOT IN (:alivePaths)")
+     suspend fun deleteMissing(sourceId: String, alivePaths: List<String>)
+ 
+--- a/library/src/main/java/com/motusplayer/library/scan/LibraryScanWorker.kt
++++ b/library/src/main/java/com/motusplayer/library/scan/LibraryScanWorker.kt
+@@ -4,6 +4,7 @@
+ import androidx.work.CoroutineWorker
+ import androidx.work.WorkerParameters
+ import com.motusplayer.library.MediaRepository
++import kotlinx.coroutines.CancellationException
+ 
+ /**
+  * 后台增量扫描（T-020）。
+@@ -16,11 +17,17 @@
+     params: WorkerParameters
+ ) : CoroutineWorker(context, params) {
+ 
+-    override suspend fun doWork(): Result = runCatching {
++    override suspend fun doWork(): Result = try {
+         val repository = MediaRepository(applicationContext)
+         MediaStoreScanner(applicationContext, repository).scan()
+         Result.success()
+-    }.getOrElse { Result.retry() }
++    } catch (e: CancellationException) {
++        throw e
++    } catch (_: SecurityException) {
++        Result.failure()
++    } catch (_: Exception) {
++        Result.retry()
++    }
+ 
+     companion object {
+         const val NAME = "library-scan"
+--- a/library/src/main/java/com/motusplayer/library/scan/MediaStoreScanner.kt
++++ b/library/src/main/java/com/motusplayer/library/scan/MediaStoreScanner.kt
+@@ -8,7 +8,12 @@
+ import com.motusplayer.library.LOCAL_SOURCE_ID
+ import com.motusplayer.library.MediaRepository
+ import com.motusplayer.library.db.MediaEntity
++import java.io.IOException
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ 
+ /**
+@@ -28,13 +33,12 @@
+      * @return 本次索引到的条目数
+      */
+     suspend fun scan(): Int = withContext(Dispatchers.IO) {
+-        val items = queryVideos()
+-        if (items.isEmpty()) return@withContext 0
+-
+-        repository.upsertAll(items)
+-        repository.syncMetadata(items)
+-        repository.deleteMissing(LOCAL_SOURCE_ID, items.map { it.path })
+-        items.size
++        scanMutex.withLock {
++            val items = queryVideos()
++            currentCoroutineContext().ensureActive()
++            repository.synchronizeScan(LOCAL_SOURCE_ID, items)
++            items.size
++        }
+     }
+ 
+     internal fun queryVideos(): List<MediaEntity> {
+@@ -60,20 +64,14 @@
+         val result = mutableListOf<MediaEntity>()
+         val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+ 
+-        val cursor = runCatching {
+-            context.contentResolver.query(
+-                collection,
+-                projection,
+-                null,
+-                null,
+-                "${MediaStore.Video.Media.DATE_ADDED} DESC"
+-            )
+-        }.getOrNull() ?: return emptyList()
++        val cursor = context.contentResolver.query(
++            collection, projection, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC"
++        ) ?: throw IOException("MediaStore returned no cursor")
+ 
+         cursor.use { c ->
+             val idIdx = c.getColumnIndex(MediaStore.Video.Media._ID)
+             val nameIdx = c.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+-            if (idIdx < 0 || nameIdx < 0) return emptyList()
++            check(idIdx >= 0 && nameIdx >= 0) { "MediaStore omitted required video columns" }
+ 
+             val durIdx = c.getColumnIndex(MediaStore.Video.Media.DURATION)
+             val sizeIdx = c.getColumnIndex(MediaStore.Video.Media.SIZE)
+@@ -118,6 +116,9 @@
+     }
+ 
+     internal companion object {
++        // Home refresh and WorkManager can otherwise publish snapshots out of order.
++        private val scanMutex = Mutex()
++
+         @Suppress("DEPRECATION")
+         internal fun normalizeFolderPathFromData(dataPath: String?): String {
+             if (dataPath.isNullOrBlank()) return "/"
+--- a/settings/build.gradle.kts
++++ b/settings/build.gradle.kts
+@@ -15,6 +15,7 @@
+         targetCompatibility = JavaVersion.VERSION_17
+     }
+     kotlinOptions { jvmTarget = "17" }
++    testOptions { unitTests.isIncludeAndroidResources = true }
+ }
+ 
+ dependencies {
+@@ -26,4 +27,7 @@
+     // 配置导入/导出使用 org.json（Android 平台内置），不引入额外 JSON 库
+ 
+     testImplementation(libs.junit)
++    testImplementation(libs.kotlinx.coroutines.test)
++    testImplementation(libs.robolectric)
++    testImplementation(libs.androidx.test.core)
+ }
+--- a/settings/src/main/java/com/motusplayer/settings/SettingsRepository.kt
++++ b/settings/src/main/java/com/motusplayer/settings/SettingsRepository.kt
+@@ -48,9 +48,10 @@
+ 
+     suspend fun current(): GlobalSettings = settings.first()
+ 
++    /** Transform only settings; apply UI/engine side effects after this transaction commits. */
+     suspend fun update(transform: (GlobalSettings) -> GlobalSettings) {
+-        val next = transform(current())
+         context.dataStore.edit { prefs ->
++            val next = transform(prefs.toSettings())
+             prefs[K_ENGINE] = next.engine?.name ?: ""
+             prefs[K_DECODER] = next.decoder.name
+             prefs[K_SPEED] = clampSpeed(next.speed)
+--- a/source/src/main/java/com/motusplayer/source/subtitle/SubtitleLoader.kt
++++ b/source/src/main/java/com/motusplayer/source/subtitle/SubtitleLoader.kt
+@@ -2,6 +2,7 @@
+ 
+ import android.content.Context
+ import android.net.Uri
++import android.util.Log
+ import com.motusplayer.core.model.PreparedSubtitle
+ import com.motusplayer.core.model.SiblingFile
+ import com.motusplayer.core.model.SubtitleDiscovery
+@@ -10,18 +11,16 @@
+ import java.io.ByteArrayOutputStream
+ import java.io.File
+ import java.io.InputStream
++import java.nio.file.Files
++import java.nio.file.StandardCopyOption
+ import java.security.MessageDigest
++import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.withContext
+ 
+-/**
+- * 外挂字幕装载（SUB-01 / SUB-02 / SUB-04）。
+- *
+- * 1. [SubtitleDiscovery] 按规则筛选候选；
+- * 2. [SubtitleEncoding] 检测编码（BOM → 严格 UTF-8 → GBK/Big5）；
+- * 3. [SubtitleTimeline] 平移时间轴（Media3 无字幕延迟能力，统一在装载期解决）；
+- * 4. 写成 UTF-8 缓存文件交给内核。
+- */
++/** Discovers, decodes and shifts external subtitles into immutable UTF-8 cache files. */
+ class SubtitleLoader(private val context: Context) {
+ 
+     suspend fun prepare(
+@@ -37,95 +36,113 @@
+             siblingNames = siblings.map { it.name },
+             languagePreference = languagePreference
+         ).take(maxCandidates)
+-
+-        val cacheDir = File(context.cacheDir, "subtitles").apply { mkdirs() }
+         val result = mutableListOf<PreparedSubtitle>()
+-
+         for (candidate in candidates) {
++            currentCoroutineContext().ensureActive()
+             val sibling = siblings.firstOrNull { it.name == candidate.name } ?: continue
+-            val prepared = runCatching {
+-                val bytes = sibling.readBytes()
+-                if (bytes.isEmpty() || bytes.size > MAX_SUBTITLE_BYTES) return@runCatching null
+-
+-                val guess = SubtitleEncoding.detect(bytes, charsetOverride)
+-                val raw = SubtitleEncoding.decode(bytes, guess.charset)
+-                val extension = candidate.name.substringAfterLast('.', "srt").lowercase()
+-                    .takeIf { it in setOf("srt", "vtt", "ass", "ssa") } ?: "srt"
+-                val shifted = SubtitleTimeline.shift(raw, extension, delayMs)
+-
+-                val outFile = File(cacheDir, cacheKey(candidate.name, delayMs, extension))
+-                outFile.writeText(shifted, Charsets.UTF_8)
+-
+-                PreparedSubtitle(
+-                    displayName = candidate.name,
+-                    language = candidate.language,
+-                    uri = Uri.fromFile(outFile).toString(),
+-                    charset = guess.charset
+-                )
+-            }.getOrNull()
+-
++            val prepared = try {
++                prepareBytes(candidate.name, sibling.readBytes(), delayMs, charsetOverride)
++                    ?.copy(language = candidate.language)
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Log.w(TAG, "Could not prepare sibling subtitle", e)
++                null
++            }
+             if (prepared != null) result += prepared
+         }
+         result
+     }
+ 
+-    /** 手动选择的外部字幕 URI（SAF / DocumentFile）准备为 UTF-8 缓存文件 */
+     suspend fun prepareFromUri(
+         uri: Uri,
+         displayName: String,
+         delayMs: Long = 0L,
+         charsetOverride: String? = null
+     ): PreparedSubtitle? = withContext(Dispatchers.IO) {
+-        runCatching {
++        try {
+             val bytes = context.contentResolver.openInputStream(uri)?.use {
+-                readBoundedBytes(it, MAX_SUBTITLE_BYTES)
++                readBoundedBytes(it)
+             } ?: return@withContext null
+-            if (bytes.isEmpty()) return@withContext null
++            currentCoroutineContext().ensureActive()
++            prepareBytes(displayName, bytes, delayMs, charsetOverride)
++        } catch (e: CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            Log.w(TAG, "Could not prepare selected subtitle", e)
++            null
++        }
++    }
+ 
+-            val guess = SubtitleEncoding.detect(bytes, charsetOverride)
+-            val raw = SubtitleEncoding.decode(bytes, guess.charset)
+-            val extension = displayName.substringAfterLast('.', "srt").lowercase()
+-                .takeIf { it in setOf("srt", "vtt", "ass", "ssa") } ?: "srt"
+-            val shifted = SubtitleTimeline.shift(raw, extension, delayMs)
+-
+-            val cacheDir = File(context.cacheDir, "subtitles").apply { mkdirs() }
+-            val outFile = File(cacheDir, cacheKey("manual_${uri}_${displayName}", delayMs, extension))
+-            outFile.writeText(shifted, Charsets.UTF_8)
+-
+-            PreparedSubtitle(
+-                displayName = displayName,
+-                language = null,
+-                uri = Uri.fromFile(outFile).toString(),
+-                charset = guess.charset
+-            )
+-        }.getOrNull()
++    private fun prepareBytes(
++        displayName: String,
++        bytes: ByteArray,
++        delayMs: Long,
++        charsetOverride: String?
++    ): PreparedSubtitle? {
++        if (bytes.isEmpty() || bytes.size > MAX_SUBTITLE_BYTES) return null
++        val guess = SubtitleEncoding.detect(bytes, charsetOverride)
++        val raw = SubtitleEncoding.decode(bytes, guess.charset)
++        val extension = displayName.substringAfterLast('.', "srt").lowercase()
++            .takeIf { it in SUBTITLE_EXTENSIONS } ?: "srt"
++        val utf8 = SubtitleTimeline.shift(raw, extension, delayMs).toByteArray(Charsets.UTF_8)
++        val cacheDir = File(context.cacheDir, "subtitles").apply { mkdirs() }
++        // Content identity prevents same-name files, edited files and encoding overrides
++        // from replacing a subtitle that another engine is still reading.
++        val outFile = File(cacheDir, cacheKey(displayName, delayMs, extension, utf8))
++        if (!outFile.isFile) {
++            val temporary = File.createTempFile(".subtitle-", ".tmp", cacheDir)
++            try {
++                temporary.writeBytes(utf8)
++                Files.move(temporary.toPath(), outFile.toPath(),
++                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
++            } finally {
++                temporary.delete()
++            }
++        }
++        return PreparedSubtitle(displayName, null, Uri.fromFile(outFile).toString(), guess.charset)
+     }
+ 
+     fun clearCache() {
+         runCatching { File(context.cacheDir, "subtitles").deleteRecursively() }
+     }
+ 
+-    internal fun cacheKey(name: String, delayMs: Long, extension: String): String {
++    internal fun cacheKey(name: String, delayMs: Long, extension: String, content: ByteArray = byteArrayOf()): String {
+         val digest = MessageDigest.getInstance("SHA-256")
+-            .digest(name.toByteArray(Charsets.UTF_8))
+-        val hex = digest.take(16).joinToString("") { "%02x".format(it) }
+-        return "${hex}_${delayMs}.${extension}"
++        digest.update(name.toByteArray(Charsets.UTF_8))
++        digest.update(0.toByte())
++        val hex = digest.digest(content).take(16).joinToString("") { "%02x".format(it) }
++        return "${hex}_${delayMs}.$extension"
+     }
+ 
+     companion object {
++        private const val TAG = "SubtitleLoader"
++        private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa")
+         const val MAX_SUBTITLE_BYTES: Int = 10 * 1024 * 1024
+ 
++        /** Reads at most the cap plus one probe byte; the caller owns the stream. */
+         fun readBoundedBytes(input: InputStream, maxBytes: Int = MAX_SUBTITLE_BYTES): ByteArray? {
++            require(maxBytes >= 0) { "maxBytes must be non-negative" }
+             val buffer = ByteArray(8 * 1024)
+             val out = ByteArrayOutputStream()
+             var total = 0
+             while (true) {
+-                val n = input.read(buffer)
++                val requested = minOf(buffer.size.toLong(), maxBytes.toLong() - total + 1).toInt()
++                val n = input.read(buffer, 0, requested)
+                 if (n < 0) break
+-                if (n == 0) continue
+-                total += n
+-                if (total > maxBytes) return null
+-                out.write(buffer, 0, n)
++                if (n == 0) {
++                    // Some providers return zero from bulk reads. Make progress instead
++                    // of spinning forever; single-byte reads retain InputStream semantics.
++                    val next = input.read()
++                    if (next < 0) break
++                    if (total == maxBytes) return null
++                    out.write(next)
++                    total++
++                } else {
++                    if (n > maxBytes - total) return null
++                    total += n
++                    out.write(buffer, 0, n)
++                }
+             }
+             return out.toByteArray()
+         }

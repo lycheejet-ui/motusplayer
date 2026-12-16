@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_engine_unavailable">Playback engine unavailable</string>
+    <string name="session_subtitle_label">Subtitle %1$d</string>
+    <string name="session_retry_software">Decoding failed, switched to software decoder</string>
+    <string name="session_playback_failed">Playback failed: %1$s</string>
+    <string name="session_switching_engine">Switching engine…</string>
+    <string name="session_fallback_unavailable">Fallback engine unavailable</string>
+    <string name="session_fallback_system">Switched to system compatibility player</string>
+    <string name="session_system_decoder_label">System MediaPlayer</string>
+</resources>

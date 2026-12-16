@@ -1,0 +1,66 @@
+{
+  "test": {
+    "modules": {
+      "core-model": 104
+    },
+    "tests": 104,
+    "failures": 0
+  },
+  "testDebugUnitTest": {
+    "modules": {
+      "settings": 2,
+      "engine-mpv": 5,
+      "engine-media3": 2,
+      "source": 13,
+      "library": 7
+    },
+    "tests": 29,
+    "failures": 0
+  },
+  "testReleaseUnitTest": {
+    "modules": {
+      "settings": 2,
+      "engine-mpv": 5,
+      "engine-media3": 2,
+      "source": 13,
+      "library": 7
+    },
+    "tests": 29,
+    "failures": 0
+  },
+  "lint-debug": {
+    "Warning": 91
+  },
+  "lint-release": {
+    "Warning": 52
+  },
+  "checks_command": ":core-model:test testDebugUnitTest testReleaseUnitTest :app:assembleDebug :app:lintDebug :app:lintRelease --offline --no-parallel --max-workers=2",
+  "checks_status": "BUILD SUCCESSFUL",
+  "unique_test_cases": 133,
+  "release_repeated_cases": 29,
+  "release_build_status": "BUILD SUCCESSFUL (incremental)",
+  "new_regression_test_cases": 16,
+  "artifacts": {
+    "debug": {
+      "path": "app/build/outputs/apk/debug/app-debug.apk",
+      "bytes": 67839351,
+      "sha256": "56f68ddd7eaf4613f5ba9b4a1ec96cb1a72a944d16a0bebef010cc67398f35b3"
+    },
+    "release": {
+      "path": "app/build/outputs/apk/release/app-release.apk",
+      "bytes": 46091806,
+      "sha256": "517b03413c996629d32bc7b16f809437c7cde95870de0ac363883e4a47f2f781"
+    }
+  },
+  "emulator_smoke": {
+    "api": 37,
+    "abi": "arm64",
+    "build": "debug",
+    "install": "success preserving data",
+    "engine": "MPV HW",
+    "observed": "1080p first video frame and active media session in PLAYING state",
+    "crash_markers_in_captured_log": 0,
+    "pause_resume_and_progress": "not completed: emulator-5554 disconnected before follow-up",
+    "release_install": "signature mismatch with existing emulator package; no uninstall performed"
+  }
+}
