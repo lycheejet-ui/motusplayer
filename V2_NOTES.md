@@ -229,6 +229,7 @@ FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS ← 后台播放与媒体�
 
 上述第 3 点的顾虑通过实际验证解决：`io.github.abdallahmehiz:mpv-android-lib:0.1.12`
 提供可直接依赖的预编译产物，**无需本地 NDK**，第 1 点自然失效。
+版本与许可证已于 v3.1.1 通过二进制取证逐项落实（见 §六与 `THIRD_PARTY_NOTICES.md`）。
 
 | 项 | 现状 |
 |----|------|
@@ -244,8 +245,22 @@ FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS ← 后台播放与媒体�
 `FallbackPolicy.decide()` 返回 `SWITCH_ENGINE` / `RETRY_SOFTWARE` / `SHOW_ERROR`，
 `ErrorKind.isEngineFatal` 决定是否值得换内核（源 IO 错误换内核无意义，直接报错）。
 
-许可证合规仍未完成最终确认（D-12）：libmpv 为 GPL/LGPL 双许可，FFmpeg 含 LGPL 组件，
-发布前需按所选许可履行相应义务。**这是当前最大的未决合规项。**
+**许可证（D-12）已结案 —— 结论为 GPLv3。**
+
+原判断「libmpv 为 GPL/LGPL 双许可，FFmpeg 含 LGPL 组件」只说对了许可清单，
+漏掉了**实际编译选项**这一决定性事实。对发布 APK 做二进制取证后确认：
+
+- 7 个 FFmpeg 库（`libavcodec` 等）的运行时许可横幅均为 `GPL version 3 or later`，
+  且其中检索 `Lesser General Public` 命中数为 **0**，即**不是** LGPL 构建。
+- `libmpv.so` 的启用特性列表中直接含 `gpl`。
+- 上游 `mpv-android` 的 `buildscripts/scripts/ffmpeg.sh`（tag `v0.1.12`）写明
+  `--enable-shared --enable-{gpl,version3}`。
+
+因此本项目已采用 **GPL-3.0**（`LICENSE`），并补充了 `THIRD_PARTY_NOTICES.md`，
+逐项列出 13 个原生库的版本、许可证、上游地址与源码获取方式。
+
+推论：若将来需要闭源商业分发，必须换用 `--disable-gpl` 的 FFmpeg/libmpv 构建，
+这不是「补个声明」能解决的问题。
 
 ---
 
@@ -269,7 +284,8 @@ Media3 1.6.1 / Room 2.7.1 / Koin 4.0.0 / Coil 2.7.0。
 ## 八、已知限制与后续建议
 
 1. **仅 arm64-v8a**：32 位设备与 x86 模拟器无法安装。x86 模拟器需额外打包 ABI，会显著增大体积。
-2. **libmpv 许可证合规未定稿**：见 §六，发布前必须确认。
+2. **许可证已定案为 GPLv3**（见 §六）。剩余缺口是「未随附各许可证全文」与
+   「libmpv 精确 commit 未固定」，见 `THIRD_PARTY_NOTICES.md` §六。
 3. **SUB-08 缺图形字幕**：PGS/VobSub 需额外解码路径。
 4. **SAF 目录未做深度遍历**：本地媒体依赖 MediaStore 索引；若视频位于 MediaStore
    未索引的位置（如部分厂商私有目录），需后续补 SAF 递归扫描。

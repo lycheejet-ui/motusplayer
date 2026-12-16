@@ -2,7 +2,25 @@
 
 纯本地 Android 视频播放器，**零网络权限**。面向手机与车机双场景，以 libmpv 为主内核，提供 Media3 与系统内核的自动回退。
 
-当前版本 **3.1.1**（versionCode 311）· `applicationId com.motusplayer` · minSdk 26 / targetSdk 36 / compileSdk 36 · 仅打包 `arm64-v8a`。
+当前版本 **3.1.1**（versionCode 311）· `applicationId com.motusplayer` · minSdk 26 / targetSdk 36 / compileSdk 36 · 仅打包 `arm64-v8a`
+
+[![Release](https://img.shields.io/github/v/release/lycheejet-ui/motusplayer?label=release)](https://github.com/lycheejet-ui/motusplayer/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20arm64--v8a-3ddc84)](https://github.com/lycheejet-ui/motusplayer/releases/latest)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7f52ff)](https://kotlinlang.org)
+
+<p align="center">
+  <img src="docs/screenshots/01-home.png"     width="200" alt="媒体库首页">
+  <img src="docs/screenshots/04-settings-car.png" width="200" alt="车机模式设置">
+  <img src="docs/screenshots/05-notification.png" width="200" alt="通知栏控制">
+</p>
+<p align="center">
+  <img src="docs/screenshots/02-player.png"   width="440" alt="播放页（横屏）">
+  <img src="docs/screenshots/03-car-mode.png" width="440" alt="车机模式播放页">
+</p>
+<p align="center">
+  <sub>媒体库 · 车机模式设置 · 通知栏控制 · 横屏播放 · 车机模式播放</sub>
+</p>
 
 ---
 
@@ -215,6 +233,7 @@ APK 体积主要来自 13 个 native 库，合计 38,359,816 B（36.58 MiB），
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块边界、依赖矩阵、内核契约、状态分流、车机模式实现 |
 | [V2_NOTES.md](V2_NOTES.md) | 规格冲突裁决、FR 实现状态、技术债、踩坑记录 |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 13 个原生库与全部依赖的版本、许可证、上游地址、源码获取方式 |
 | [docs/release-3.1.1/](docs/release-3.1.1/) | 3.1.1 构建与验证记录（签名、对齐、清单、Lint、测试报告） |
 | [docs/engineering-20261214/](docs/engineering-20261214/) | 工程审查：8 项修复、微基准对比、回归日志 |
 
@@ -222,4 +241,27 @@ APK 体积主要来自 13 个 native 库，合计 38,359,816 B（36.58 MiB），
 
 ## 许可
 
-本仓库未附带开源许可证文件。如需复用，请先联系仓库所有者。
+本项目以 **GNU General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。
+
+这并非可选偏好，而是许可约束的结果：发布包内含以 `--enable-gpl --enable-version3`
+编译的 FFmpeg（`libavcodec.so` 的运行时许可横幅为 `GPL version 3 or later`）
+与启用 `gpl` 特性的 libmpv。二者与本体结合分发时整体落入 GPL 适用范围。
+
+- **你可以**：自由使用、修改、再分发，包括商业用途。
+- **你必须**：分发时同样以 GPLv3 授权，并提供完整对应源码。
+- **你必须**：保留版权声明与许可证文本。
+
+第三方组件的版本、许可证与上游地址逐项列于 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，
+其中包含从发布 APK 二进制中提取的许可证据与源码获取方式。
+
+如需非 GPL 授权分发（例如闭源商业版本），需改用未启用 GPL 的 FFmpeg/libmpv 构建，
+这会损失部分解码与滤镜能力；本项目当前不提供此类构建。
+
+## 致谢
+
+本项目的播放能力建立在这些工程之上：
+
+- [mpv](https://github.com/mpv-player/mpv) 与 [mpv-android](https://github.com/abdallahmehiz/mpv-android)（`mpv-android-lib` 预编译产物）
+- [FFmpeg](https://ffmpeg.org)、[libass](https://github.com/libass/libass)、[libplacebo](https://github.com/haasn/libplacebo)
+- [AndroidX Media3](https://developer.android.com/jetpack/androidx/releases/media3)、[Jetpack Compose](https://developer.android.com/jetpack/compose)
+- [Coil](https://coil-kt.github.io/coil/)、[Koin](https://insert-koin.io/)
