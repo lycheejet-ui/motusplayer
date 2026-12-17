@@ -2,7 +2,7 @@
 
 > 依据：`PLAYER_SPEC.md`（2026-10-30 v1）
 > 工程：`MotusPlayerV2/`（多模块）；v1 工程保留在 `../MotusPlayer/` 以便对照
-> 版本：`versionCode=311` / `versionName=3.1.1` / `applicationId=com.motusplayer`
+> 版本：`versionCode=320` / `versionName=3.2.0` / `applicationId=com.motusplayer`
 > 工具链：JDK 17 · Gradle 8.13 · AGP 8.9.2 · Kotlin 2.0.21 · compileSdk 36 · minSdk 26
 
 本文件记录**为什么这样实现**：规格冲突如何裁决、走过的弯路、哪些结论已被推翻。
@@ -351,6 +351,7 @@ Media3 1.6.1 / Room 2.7.1 / Koin 4.0.0 / Coil 2.7.0。
 | 3.0.2 | `EngineSessionPlayer` 让 MPV 内核也能挂 MediaSession；Service `exported=false` |
 | 3.1.0 | **车机模式回归**：`uiScaleFactor` / `previousScaleFactor` / `carModeEnabled` + 三手势开关 |
 | 3.1.1 | 并发设置更新、字幕缓存与取消传播、时间转换与读取边界、扫描事务一致性；补齐中文文案 |
+| 3.2.0 | **UI 重设计**：设置页与播放器快捷设置改为一级入口 + 二级详情两级结构；播放器主控制层重构 |
 
 ### v3.1.0 — 车机模式回归
 
@@ -396,6 +397,134 @@ v2 重写为多模块工程时，v1 的「车机模式 / UI 缩放系统」（ai
 
 8 项修复 + JVM 微基准，详见 [`docs/engineering-20261214/README.md`](docs/engineering-20261214/README.md)。
 本版同时补齐 `values-zh/strings.xml` 缺失的 20 条车机模式文案（此前中文界面回落英文）。
+
+### v3.2.0 — 信息架构重设计（一级 / 二级菜单）
+
+#### 背景与根因
+
+原实现把设置项堆成**单一超长 `LazyColumn`**：7 张分组卡片顺序排列，「播放」一张卡片
+就有 13 个条目。播放器的「快捷设置」面板同样是 7 段顺序堆叠。用户需要长距离滚动
+才能找到目标项 —— 这是本次重设计要消除的核心问题，不是样式微调。
+
+#### 设置页：从 1 个长页面到 1 个入口页 + 7 个详情页
+
+| 文件 | 角色 |
+|------|------|
+| `ui/settings/SettingsScreen.kt` | 两级外壳：一级 `SettingsOverview` / 二级 `SettingsDetailHost`（747 → 180 行） |
+| `ui/settings/SettingsCategory.kt` | 7 个分类的枚举：标题资源 + 图标 + `summary(settings)` 实时摘要 |
+| `ui/settings/SettingsComponents.kt` | 共享原语：卡片、分组头、导航行、开关行、chip 行、滑块行、字幕预览台 |
+| `ui/settings/{Appearance,Playback,Gestures,CarMode,Subtitle,Library,About}Detail.kt` | 7 个二级详情页 |
+
+关键取舍：**没有引入新的导航路由**。两级状态用 `rememberSaveable` 的
+`selectedName: String?` 承载，`AppNavHost.kt` 零改动，返回逻辑用 `BackHandler`：
+
+```kotlin
+BackHandler(enabled = selected != null) { selectedName = null }
+```
+
+这样系统返回键的层级是「二级页 → 一级页 → 首页」，与用户预期一致；若新增路由，
+需同时处理深链、PIP、进程重建后的栈恢复，收益不抵成本。
+
+一级页用**单张卡片 + 缩进分隔线**承载 7 个入口，每行右侧显示当前值
+（如 `深色 · 标准配色`、`MPV 内核（推荐） · 自动`、`未开启 · 100%`）。
+用户不进入详情页即可判断「值对不对」，减少往返。
+
+#### 播放器快捷设置：同样改为两级
+
+`PlayerPanels.kt` 的 `SETTINGS` 标签页原先有 7 段（倍速 / 比例 / 解码 / 内核 /
+画质增强 + 4 个 EQ / 睡眠 / 后台音频）。改为：
+
+- **根层**只保留最高频的「播放倍速」与「画面比例」，两者均为单行横滑；
+- 其余收进 3 个二级分组：`ENGINE`（内核与解码）、`PICTURE`（画面与增强）、`SLEEP`（睡眠定时与音频）。
+
+`QuickGroup` 状态提升到 `AdaptivePlayerPanel` 层，与设置页同构地使用 `BackHandler`，
+并额外在切换标签页时清空：
+
+```kotlin
+LaunchedEffect(activeTab) {
+    if (activeTab != PlayerPanelTab.SETTINGS) quickGroupName = null
+}
+```
+
+`PICTURE` 组在非 MPV 内核时**不显示不可用的控件**，改为一行说明
+（`panel_picture_requires_mpv`）—— 隐藏而非置灰，避免用户反复尝试。
+
+#### 首屏可见性：两次尝试才有结论
+
+抽屉可视高度约 **344dp**，这个数字决定了一切。
+
+**第一次失败**：把 `FlowRow` 换成单行 `horizontalScroll` 的 `ChipStrip`，
+只省下两行 chips 的空间。实测第三个入口 `睡眠定时与音频` 仍在屏幕外：
+
+```
+'内核与解码'    [1487,774][1667,826]
+'画面与增强'    [1487,961][1667,1013]   ← 摘要已贴到 1058（抽屉底约 1078）
+```
+
+**第二次（有效）**：两处结构性压缩，而不是继续调间距。
+
+1. 把「小节标题独占一行 + chips 独占一行」合并为 `ChipStripWithLabel`：
+   标题作为左侧固定标签，chips 在剩余宽度内横滑，整段从两行压到一行；
+2. `PanelNavRow` 由双行（标题 + 摘要）改为**单行**（标题左、摘要右对齐、箭头最右），
+   圆角 12dp → 10dp、内边距 `12dp/12dp` → `12dp/9dp`、箭头 20dp → 18dp。
+
+实测结果（横屏 2400×1080，抽屉区域）：
+
+| 元素 | 坐标 | 结论 |
+|------|------|------|
+| 播放倍速 + chips | y=251–304 | 单行 |
+| 画面比例 + chips | y=403–456 | 单行 |
+| 内核与解码 + `MPV · 自动` | y=542–594 | 可见 |
+| 画面与增强 + `已调整 0/4 项` | y=668–720 | 可见 |
+| **睡眠定时与音频 + `关闭 · 后台音频开启`** | **y=794–846** | **可见** |
+
+三个入口全在首屏，底部仍余约 230px。英文界面同样全部可见。
+
+> 教训：在固定高度的容器里，**减少「行数」有效，减小「间距」无效**。
+> 两次尝试分别省下 33px 与 300px，量级差近十倍。
+
+#### 播放器主控制层重构（5 个真实缺陷）
+
+| 缺陷 | 修复 |
+|------|------|
+| 快进/快退图标写死「10 秒」，但实际执行 `doubleTapSeekMs` | `SeekStepButton` 动态取 `(settings.doubleTapSeekMs / 1000L)`，图标下叠加数字角标 |
+| 中央 5 个按钮等权，主操作不突出 | 尺寸改为 40/48/**68**/48/40、间距 20dp，中央播放键 `emphasized` |
+| 顶栏 4 个 `IconButton` 碎片化 | 收进 `GlassActionCluster` 图标胶囊 |
+| 底部 9 个同级控件混排 | 拆为双分组：左（锁定/倍速/比例/解码）、右（睡眠/截图/画中画/旋转） |
+| 「引擎 · 解码」徽标过度抢眼，与 HDR 争夺注意力 | 降为 `textSecondary.copy(alpha = 0.72f)`；HDR 金色仅保留一处 |
+
+进度条拖动新增 `ScrubBubble` 预览气泡。宽度计算需在 `BoxWithConstraints` 内
+扣除两端时间标签，并做边界收敛：
+
+```kotlin
+val bubbleX = (trackWidth * fraction + labelWidth - bubbleWidth / 2)
+    .coerceIn(0.dp, maxWidth - bubbleWidth)
+```
+
+#### 实测验证清单（API 37 模拟器，横屏 2400×1080）
+
+设置页：一级页一屏 7 个入口 + 实时摘要（中/英）· 二级页标题切换 · 三层返回
+（二级 → 一级 → 首页）· 车机模式锁定态（`160%`、滑块 `enabled=false`、
+三手势开关锁定 + `Locked while Car Mode is on`）· 关闭后缩放精确恢复 `100%`。
+
+快捷设置：根层三入口首屏可见（中/英）· 二级页进入与 `PanelBackRow` 返回 ·
+系统返回键两级行为 · 切标签清空分组 · 切到 Media3 内核后 `PICTURE` 组
+显示降级说明（`Picture enhancement is available with the MPV engine only.`）·
+二级页内切换内核真实生效（`Active: c2.goldfish.h264.decoder`）。
+
+构建：`:app:assembleRelease` 通过（R8 + Lint vital）。六个模块的 Debug 测试变体
+以 `--rerun-tasks` 强制重跑，**18 个测试类 / 133 个用例全绿，0 失败 0 错误**
+（与「四、测试」一致）。Release 包的签名、ZIP 对齐、清单版本号与权限清单已静态核验：
+`versionCode=320` / `versionName=3.2.0` / 11 条权限 / 网络类权限命中 0 / 证书 SHA-256
+`b0c7fa04…a947f` 与 3.1.1 一致。13 个 `.so` 与 3.1.1 大小及 CRC 逐项相同。
+
+#### 已知限制
+
+- 播放器控制层 3.5 秒自动隐藏，`uiautomator dump` 必须在同一条 shell 命令里
+  完成「唤出 + 点击 + dump」，否则控制层先消失。
+- 拖动气泡无法用 `uiautomator` 断言：手指按住（`DOWN`/`MOVE` 未 `UP`）时
+  uiautomator 无法截图，改为源码复核 `bubbleX` 计算。
+- 设置页与快捷设置均未做真机（车机）验证。
 
 ---
 

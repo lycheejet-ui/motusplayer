@@ -251,6 +251,49 @@
     <string name="settings_version">Motus Player %1$s · Powered by libmpv</string>
     <string name="settings_offline_badge">100% Offline · Zero Network Permissions</string>
 
+    <!-- Settings · two-level navigation -->
+    <string name="settings_back">Back to Settings</string>
+    <string name="settings_summary_appearance">%1$s · %2$s</string>
+    <string name="settings_summary_playback">%1$s · %2$s</string>
+    <string name="settings_summary_gestures">%1$d/3 gestures on · %2$s</string>
+    <string name="settings_summary_subtitle">%1$s · %2$s</string>
+    <string name="settings_summary_car_mode_on">On · %1$s</string>
+    <string name="settings_summary_car_mode_off">Off · %1$s</string>
+    <string name="settings_summary_library">%1$d hidden folders</string>
+    <string name="settings_summary_about">Config export &amp; version info</string>
+    <string name="settings_amoled_short">AMOLED</string>
+    <string name="settings_material_standard">Standard</string>
+    <string name="settings_gesture_on">On</string>
+    <string name="settings_gesture_off">Off</string>
+    <string name="settings_library_hint">Manage which folders are excluded from the library scan. Hidden folders stay on your device and are never modified.</string>
+    <string name="settings_about_export_desc">Copy the current configuration as JSON to the clipboard.</string>
+    <string name="settings_about_import_desc">Paste a previously exported JSON configuration to restore settings.</string>
+
+    <!-- Settings · subsections -->
+    <string name="settings_group_engine">Engine &amp; Decoding</string>
+    <string name="settings_group_picture">Picture &amp; Enhancement</string>
+    <string name="settings_group_playback_behaviour">Playback Behaviour</string>
+    <string name="settings_group_audio">Audio</string>
+    <string name="settings_group_screen">Screen</string>
+    <string name="settings_group_gesture_switches">Enable Gestures</string>
+    <string name="settings_group_gesture_tuning">Step &amp; Speed</string>
+    <string name="settings_group_subtitle_style">Text Style</string>
+    <string name="settings_group_subtitle_encoding">Charset</string>
+    <string name="settings_group_car_mode">Mode</string>
+    <string name="settings_group_scale">Scale</string>
+
+    <!-- Player panel · two-level quick settings -->
+    <string name="panel_back_to_quick">Back to Quick Settings</string>
+    <string name="panel_group_engine">Engine &amp; Decoding</string>
+    <string name="panel_group_picture">Picture &amp; Enhancement</string>
+    <string name="panel_group_sleep">Sleep Timer &amp; Audio</string>
+    <string name="panel_summary_engine">%1$s · %2$s</string>
+    <string name="panel_summary_picture">%1$s</string>
+    <string name="panel_summary_picture_off">Default picture</string>
+    <string name="panel_summary_sleep">%1$s · Background audio %2$s</string>
+    <string name="panel_eq_adjusted">%1$d of 4 adjusted</string>
+    <string name="panel_picture_requires_mpv">Picture enhancement is available with the MPV engine only.</string>
+
     <!-- Common -->
     <string name="common_ok">OK</string>
     <string name="common_cancel">Cancel</string>

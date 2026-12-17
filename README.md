@@ -2,7 +2,7 @@
 
 纯本地 Android 视频播放器，**零网络权限**。面向手机与车机双场景，以 libmpv 为主内核，提供 Media3 与系统内核的自动回退。
 
-当前版本 **3.1.1**（versionCode 311）· `applicationId com.motusplayer` · minSdk 26 / targetSdk 36 / compileSdk 36 · 仅打包 `arm64-v8a`
+当前版本 **3.2.0**（versionCode 320）· `applicationId com.motusplayer` · minSdk 26 / targetSdk 36 / compileSdk 36 · 仅打包 `arm64-v8a`
 
 [![Release](https://img.shields.io/github/v/release/lycheejet-ui/motusplayer?label=release)](https://github.com/lycheejet-ui/motusplayer/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
@@ -181,7 +181,14 @@
 
 ## 发布产物
 
-v3.1.1 三个产物及其 SHA256（完整记录见 [docs/release-3.1.1/](docs/release-3.1.1/)）：
+当前版本 3.2.0 两个产物及其 SHA256（完整记录见 [docs/release-3.2.0/](docs/release-3.2.0/)）：
+
+| 文件 | 大小 | SHA256 |
+|---|---|---|
+| `MotusPlayer-v3.2.0-release.apk` | 46,126,086 B | `c8f4db2dfeea1c05388b5cd8dc268e37e716ed8e00191285b2237f37e3dbd530` |
+| `MotusPlayer-v3.2.0-debug.apk` | 66,501,665 B | `e22cd5b2a0d298fb1de620f196c2766e8f5c3e08608c0bebdd2d0dceadb4b334` |
+
+上一版 v3.1.1 的三个产物（保留可下载，完整记录见 [docs/release-3.1.1/](docs/release-3.1.1/)）：
 
 | 文件 | 大小 | SHA256 |
 |---|---|---|
@@ -231,9 +238,10 @@ APK 体积主要来自 13 个 native 库，合计 38,359,816 B（36.58 MiB），
 
 | 文档 | 内容 |
 |---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块边界、依赖矩阵、内核契约、状态分流、车机模式实现 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模块边界、依赖矩阵、内核契约、状态分流、车机模式实现、两级信息架构契约 |
 | [V2_NOTES.md](V2_NOTES.md) | 规格冲突裁决、FR 实现状态、技术债、踩坑记录 |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 13 个原生库与全部依赖的版本、许可证、上游地址、源码获取方式 |
+| [docs/release-3.2.0/](docs/release-3.2.0/) | 3.2.0 构建与验证记录（签名、对齐、清单、权限、测试汇总） |
 | [docs/release-3.1.1/](docs/release-3.1.1/) | 3.1.1 构建与验证记录（签名、对齐、清单、Lint、测试报告） |
 | [docs/engineering-20261214/](docs/engineering-20261214/) | 工程审查：8 项修复、微基准对比、回归日志 |
 

@@ -1,0 +1,4 @@
+=== zipalign check (debug) ===
+66380633 okhttp3/internal/publicsuffix/NOTICE (OK - compressed)
+66380860 okhttp3/internal/publicsuffix/publicsuffixes.gz (OK)
+Verification successful

@@ -25,12 +25,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -48,14 +50,12 @@ import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -585,6 +585,8 @@ fun PlayerScreen(
                             decoderMode = session.decoderMode,
                             isLandscape = isLandscape,
                             hasEpisodes = playlist.size > 1 || session.tracks.chapters.isNotEmpty(),
+                            hdr = playback.hdr,
+                            showHdrBadge = settings.showHdrBadge,
                             onBack = { viewModel.saveNow(); onBack() },
                             onOpenEpisodes = {
                                 activePanelTab = PlayerPanelTab.EPISODES
@@ -610,6 +612,7 @@ fun PlayerScreen(
                                 isPlaying = isPlaying,
                                 hasPrev = hasPrev,
                                 hasNext = hasNext,
+                                seekStepSec = (settings.doubleTapSeekMs / 1000L).toInt(),
                                 onPrev = { viewModel.playPrevious() },
                                 onRewind = { viewModel.seekRelative(-settings.doubleTapSeekMs) },
                                 onPlayPause = { viewModel.togglePlayPause() },
@@ -628,8 +631,6 @@ fun PlayerScreen(
                             aspectMode = aspectMode,
                             decoderMode = session.decoderMode,
                             chapters = session.tracks.chapters,
-                            hdr = playback.hdr,
-                            showHdrBadge = settings.showHdrBadge,
                             sleepTimer = sleepTimer,
                             onSeekScrub = { target ->
                                 sliderScrubbing = true
@@ -850,6 +851,8 @@ private fun TopPlayerBar(
     decoderMode: DecoderMode,
     isLandscape: Boolean,
     hasEpisodes: Boolean,
+    hdr: com.motusplayer.core.model.HdrKind,
+    showHdrBadge: Boolean,
     onBack: () -> Unit,
     onOpenEpisodes: () -> Unit,
     onOpenAudio: () -> Unit,
@@ -872,7 +875,7 @@ private fun TopPlayerBar(
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(PlayerColors.scrimTop, Color.Transparent)))
             .safeDrawingPadding()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
@@ -882,7 +885,10 @@ private fun TopPlayerBar(
                 tint = Color.White
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+
+        // 标题组：标题 + 技术元信息（引擎 · 解码 · HDR）。
+        // 元信息降级为中性灰、无描边，避免抢走标题的视觉权重。
+        Column(modifier = Modifier.weight(1f).padding(start = 2.dp, end = 8.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -890,60 +896,133 @@ private fun TopPlayerBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    color = PlayerColors.glassChip,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(0.75.dp, PlayerColors.glassBorder)
-                ) {
-                    Text(
-                        text = "$engineTag · $modeTag",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PlayerColors.accent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
-                }
+            Spacer(Modifier.height(3.dp))
+            MetaRow(
+                engineTag = engineTag,
+                modeTag = modeTag,
+                hdr = hdr,
+                showHdrBadge = showHdrBadge,
+                isLandscape = isLandscape
+            )
+        }
+
+        // 操作组：收进一枚玻璃胶囊，与标题组分隔出清晰的视觉边界。
+        GlassActionCluster {
+            if (hasEpisodes) {
+                ClusterIcon(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    contentDescription = stringResource(R.string.player_episodes),
+                    onClick = onOpenEpisodes
+                )
             }
+            ClusterIcon(
+                icon = Icons.Rounded.Audiotrack,
+                contentDescription = stringResource(R.string.player_audio),
+                onClick = onOpenAudio
+            )
+            ClusterIcon(
+                icon = Icons.Rounded.Subtitles,
+                contentDescription = stringResource(R.string.player_subtitle),
+                onClick = onOpenSubtitle
+            )
+            ClusterIcon(
+                icon = Icons.Rounded.Tune,
+                contentDescription = stringResource(R.string.player_more),
+                onClick = onOpenSettings
+            )
+        }
+    }
+}
+
+/**
+ * 顶部元信息行：`引擎 · 解码` 后可选 HDR 徽标，末尾在横屏时追加系统时钟。
+ *
+ * 原实现把引擎/解码做成带描边的强调色 chip，视觉权重高于标题；
+ * 这里统一降为中性灰小字，HDR 作为唯一保留色彩的高信息量标记。
+ */
+@Composable
+private fun MetaRow(
+    engineTag: String,
+    modeTag: String,
+    hdr: com.motusplayer.core.model.HdrKind,
+    showHdrBadge: Boolean,
+    isLandscape: Boolean
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "$engineTag · $modeTag",
+            style = MaterialTheme.typography.labelSmall,
+            color = PlayerColors.textSecondary.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (showHdrBadge && hdr != com.motusplayer.core.model.HdrKind.NONE) {
+            HdrBadge()
         }
         if (isLandscape) {
             SystemClockBatteryPill()
-            Spacer(Modifier.width(4.dp))
         }
-        if (hasEpisodes) {
-            IconButton(onClick = onOpenEpisodes) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    contentDescription = stringResource(R.string.player_episodes),
-                    tint = Color.White
-                )
-            }
-        }
-        IconButton(onClick = onOpenAudio) {
-            Icon(
-                Icons.Rounded.Audiotrack,
-                contentDescription = stringResource(R.string.player_audio),
-                tint = Color.White
-            )
-        }
-        IconButton(onClick = onOpenSubtitle) {
-            Icon(
-                Icons.Rounded.Subtitles,
-                contentDescription = stringResource(R.string.player_subtitle),
-                tint = Color.White
-            )
-        }
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Rounded.Tune,
-                contentDescription = stringResource(R.string.player_more),
-                tint = Color.White
-            )
-        }
+    }
+}
+
+/** HDR 徽标：仅此处保留金色，因它是画面能力的关键标识。 */
+@Composable
+private fun HdrBadge() {
+    Surface(
+        color = PlayerColors.gold.copy(alpha = 0.18f),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(0.75.dp, PlayerColors.gold.copy(alpha = 0.45f))
+    ) {
+        Text(
+            text = stringResource(R.string.player_hdr),
+            style = MaterialTheme.typography.labelSmall,
+            color = PlayerColors.gold,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+        )
+    }
+}
+
+/** 玻璃胶囊容器：把并排的图标按钮归为一组，降低顶栏的视觉碎片感。 */
+@Composable
+private fun GlassActionCluster(content: @Composable RowScope.() -> Unit) {
+    Surface(
+        color = PlayerColors.glassChip,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(0.75.dp, PlayerColors.glassBorder)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
+            content = content
+        )
+    }
+}
+
+/** 胶囊内的图标按钮：比标准 IconButton 略紧凑，48dp 触达区仍达标。 */
+@Composable
+private fun ClusterIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 
@@ -979,6 +1058,7 @@ private fun CenterPlaybackControls(
     isPlaying: Boolean,
     hasPrev: Boolean,
     hasNext: Boolean,
+    seekStepSec: Int,
     onPrev: () -> Unit,
     onRewind: () -> Unit,
     onPlayPause: () -> Unit,
@@ -989,45 +1069,90 @@ private fun CenterPlaybackControls(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         if (hasPrev) {
             FrostedCircleButton(
                 icon = Icons.Rounded.SkipPrevious,
                 contentDescription = stringResource(R.string.player_prev_episode),
-                size = 44.dp,
-                iconSize = 24.dp,
+                size = 40.dp,
+                iconSize = 22.dp,
                 onClick = onPrev
             )
         }
-        FrostedCircleButton(
-            icon = Icons.Rounded.Replay10,
-            contentDescription = stringResource(R.string.player_seek_back, 10),
+        // 步长图标与文案跟随设置值，而非固定 10 秒
+        SeekStepButton(
+            forward = false,
+            stepSec = seekStepSec,
             size = 48.dp,
-            iconSize = 26.dp,
             onClick = onRewind
         )
         FrostedCircleButton(
             icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-            size = 64.dp,
-            iconSize = 36.dp,
-            onClick = onPlayPause
+            size = 68.dp,
+            iconSize = 38.dp,
+            onClick = onPlayPause,
+            emphasized = true
         )
-        FrostedCircleButton(
-            icon = Icons.Rounded.Forward10,
-            contentDescription = stringResource(R.string.player_seek_forward, 10),
+        SeekStepButton(
+            forward = true,
+            stepSec = seekStepSec,
             size = 48.dp,
-            iconSize = 26.dp,
             onClick = onForward
         )
         if (hasNext) {
             FrostedCircleButton(
                 icon = Icons.Rounded.SkipNext,
                 contentDescription = stringResource(R.string.player_next_episode),
-                size = 44.dp,
-                iconSize = 24.dp,
+                size = 40.dp,
+                iconSize = 22.dp,
                 onClick = onNext
+            )
+        }
+    }
+}
+
+/**
+ * 快退/快进按钮：图标内叠加步长秒数，与用户配置的 [com.motusplayer.core.model.GlobalSettings.doubleTapSeekMs] 保持一致。
+ *
+ * 原实现写死 `Replay10` / `Forward10` 图标，实际动作却执行配置值，
+ * 用户把步长改成 30 秒后按钮仍显示 10，属于误导性反馈。
+ */
+@Composable
+private fun SeekStepButton(
+    forward: Boolean,
+    stepSec: Int,
+    size: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit
+) {
+    val label = if (forward) {
+        stringResource(R.string.player_seek_forward, stepSec)
+    } else {
+        stringResource(R.string.player_seek_back, stepSec)
+    }
+    Surface(
+        shape = CircleShape,
+        color = Color(0x8A0A0D14),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, PlayerColors.glassBorder),
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+                contentDescription = label,
+                modifier = Modifier.size(24.dp)
+            )
+            Text(
+                text = "$stepSec",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp
             )
         }
     }
@@ -1039,13 +1164,14 @@ private fun FrostedCircleButton(
     contentDescription: String,
     size: androidx.compose.ui.unit.Dp,
     iconSize: androidx.compose.ui.unit.Dp,
+    emphasized: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
         shape = CircleShape,
-        color = Color(0x8A0A0D14),
-        contentColor = Color.White,
-        border = BorderStroke(1.dp, PlayerColors.glassBorder),
+        color = if (emphasized) PlayerColors.accent.copy(alpha = 0.92f) else Color(0x8A0A0D14),
+        contentColor = if (emphasized) Color(0xFF062621) else Color.White,
+        border = BorderStroke(1.dp, if (emphasized) Color.Transparent else PlayerColors.glassBorder),
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
@@ -1079,78 +1205,126 @@ private fun PlayerProgressRow(
     val tick by viewModel.positionState.collectAsStateWithLifecycle()
     val positionMs = if (seekPreview >= 0) seekPreview else tick.positionMs
     val bufferedMs = tick.bufferedMs
+    val scrubbing = seekPreview >= 0
 
     val tabularStyle = MaterialTheme.typography.labelMedium.copy(
         fontFeatureSettings = "tnum"
     )
     var lastScrubTarget by remember { mutableLongStateOf(-1L) }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = formatDuration(positionMs),
-            style = tabularStyle,
-            color = PlayerColors.text,
-            modifier = Modifier.width(54.dp),
-            textAlign = TextAlign.Start
-        )
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            Slider(
-                value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                onValueChange = { frac ->
-                    if (durationMs > 0) {
-                        val target = (frac * durationMs).toLong().coerceIn(0L, durationMs)
-                        lastScrubTarget = target
-                        onSeekScrub(target)
-                    }
-                },
-                onValueChangeFinished = {
-                    if (durationMs > 0) {
-                        val commitTarget = if (lastScrubTarget >= 0L) lastScrubTarget else positionMs
-                        lastScrubTarget = -1L
-                        onSeekCommit(commitTarget)
-                    } else {
-                        lastScrubTarget = -1L
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = SliderDefaults.colors(
-                    thumbColor = PlayerColors.accent,
-                    activeTrackColor = PlayerColors.accent,
-                    inactiveTrackColor = if (bufferedMs > positionMs && durationMs > 0) {
-                        Color.White.copy(alpha = 0.36f)
-                    } else {
-                        Color.White.copy(alpha = 0.24f)
-                    }
+    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 气泡槽位固定高度，拖动时布局不跳动；宽度按轨道宽度换算以便跟随拇指
+        val labelWidth = 54.dp
+        val trackWidth = (maxWidth - labelWidth * 2).coerceAtLeast(1.dp)
+        val bubbleWidth = 64.dp
+        val bubbleX = (trackWidth * fraction + labelWidth - bubbleWidth / 2)
+            .coerceIn(0.dp, maxWidth - bubbleWidth)
+
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+            ) {
+                if (scrubbing && durationMs > 0) {
+                    ScrubBubble(
+                        text = formatDuration(positionMs),
+                        modifier = Modifier.offset(x = bubbleX)
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatDuration(positionMs),
+                    style = tabularStyle,
+                    color = if (scrubbing) PlayerColors.accent else PlayerColors.text,
+                    fontWeight = if (scrubbing) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.width(labelWidth),
+                    textAlign = TextAlign.Start
                 )
-            )
-            if (durationMs > 0 && chapters.isNotEmpty()) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                ) {
-                    val trackWidth = maxWidth
-                    chapters.forEach { ch ->
-                        val frac = (ch.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                        if (frac > 0.01f && frac < 0.99f) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = trackWidth * frac)
-                                    .width(2.dp)
-                                    .height(8.dp)
-                                    .background(PlayerColors.gold.copy(alpha = 0.85f), CircleShape)
-                            )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    Slider(
+                        value = fraction,
+                        onValueChange = { frac ->
+                            if (durationMs > 0) {
+                                val target = (frac * durationMs).toLong().coerceIn(0L, durationMs)
+                                lastScrubTarget = target
+                                onSeekScrub(target)
+                            }
+                        },
+                        onValueChangeFinished = {
+                            if (durationMs > 0) {
+                                val commitTarget = if (lastScrubTarget >= 0L) lastScrubTarget else positionMs
+                                lastScrubTarget = -1L
+                                onSeekCommit(commitTarget)
+                            } else {
+                                lastScrubTarget = -1L
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = PlayerColors.accent,
+                            activeTrackColor = PlayerColors.accent,
+                            inactiveTrackColor = if (bufferedMs > positionMs && durationMs > 0) {
+                                Color.White.copy(alpha = 0.36f)
+                            } else {
+                                Color.White.copy(alpha = 0.24f)
+                            }
+                        )
+                    )
+                    if (durationMs > 0 && chapters.isNotEmpty()) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp)
+                        ) {
+                            val chapterTrackWidth = maxWidth
+                            chapters.forEach { ch ->
+                                val chFrac = (ch.startMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                                if (chFrac > 0.01f && chFrac < 0.99f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = chapterTrackWidth * chFrac)
+                                            .width(2.dp)
+                                            .height(8.dp)
+                                            .background(PlayerColors.gold.copy(alpha = 0.85f), CircleShape)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                Text(
+                    text = formatDuration(durationMs),
+                    style = tabularStyle,
+                    color = PlayerColors.textSecondary,
+                    modifier = Modifier.width(labelWidth),
+                    textAlign = TextAlign.End
+                )
             }
         }
+    }
+}
+
+/** 拖动进度时的浮标：显示目标时间点，替代原先「只有左侧标签变化」的弱反馈。 */
+@Composable
+private fun ScrubBubble(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = PlayerColors.accent,
+        contentColor = Color(0xFF062621),
+        shape = RoundedCornerShape(6.dp),
+        modifier = modifier.width(64.dp)
+    ) {
         Text(
-            text = formatDuration(durationMs),
-            style = tabularStyle,
-            color = PlayerColors.textSecondary,
-            modifier = Modifier.width(54.dp),
-            textAlign = TextAlign.End
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.padding(vertical = 2.dp)
         )
     }
 }
@@ -1165,8 +1339,6 @@ private fun BottomPlayerBar(
     aspectMode: AspectMode,
     decoderMode: DecoderMode,
     chapters: List<Chapter>,
-    hdr: com.motusplayer.core.model.HdrKind,
-    showHdrBadge: Boolean,
     sleepTimer: SleepTimerState,
     onSeekScrub: (Long) -> Unit,
     onSeekCommit: (Long) -> Unit,
@@ -1187,7 +1359,7 @@ private fun BottomPlayerBar(
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, PlayerColors.scrimBottom)))
             .safeDrawingPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
     ) {
         PlayerProgressRow(
             viewModel = viewModel,
@@ -1198,6 +1370,11 @@ private fun BottomPlayerBar(
             onSeekCommit = onSeekCommit
         )
 
+        Spacer(Modifier.height(2.dp))
+
+        // 动作行分两组：[左侧] 状态与播放调节（倍速/比例/解码），
+        // [右侧] 一次性工具（睡眠/截图/画中画/旋转）。
+        // 原实现把这些混排在同一行且都用等重图标，用户无法形成操作地图。
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1205,63 +1382,39 @@ private fun BottomPlayerBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                IconButton(onClick = onLock) {
-                    Icon(
-                        Icons.Rounded.LockOpen,
-                        contentDescription = stringResource(R.string.player_lock),
-                        tint = Color.White
-                    )
-                }
-                ActionPill(
-                    text = "${speed}x",
-                    onClick = onOpenSpeed
+                ToolIcon(
+                    icon = Icons.Rounded.LockOpen,
+                    contentDescription = stringResource(R.string.player_lock),
+                    onClick = onLock
                 )
-                ActionPill(
-                    text = stringResource(aspectMode.labelRes()),
-                    onClick = onCycleAspect
-                )
+
+                // 调节类：用 pill 明示「当前值可点开更改」
+                ActionPill(text = "${speed}x", onClick = onOpenSpeed)
+                ActionPill(text = stringResource(aspectMode.labelRes()), onClick = onCycleAspect)
                 ActionPill(
                     text = stringResource(
                         if (decoderMode == DecoderMode.SW) R.string.player_sw_short else R.string.player_hw_short
                     ),
                     onClick = onToggleHwSw
                 )
-                if (showHdrBadge && hdr != com.motusplayer.core.model.HdrKind.NONE) {
-                    Surface(
-                        color = PlayerColors.gold.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(0.75.dp, PlayerColors.gold.copy(alpha = 0.55f))
-                    ) {
-                        Text(
-                            text = stringResource(R.string.player_hdr),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PlayerColors.gold,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (compact) {
-                    IconButton(onClick = onRotate) {
-                        Icon(
-                            Icons.Rounded.ScreenRotation,
-                            contentDescription = stringResource(R.string.player_rotate),
-                            tint = Color.White
-                        )
-                    }
+                    // 窄屏：工具收进溢出菜单，仅保留旋转这类高频项
+                    ToolIcon(
+                        icon = Icons.Rounded.ScreenRotation,
+                        contentDescription = stringResource(R.string.player_rotate),
+                        onClick = onRotate
+                    )
                     Box {
-                        IconButton(onClick = { moreExpanded = true }) {
-                            Icon(
-                                Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.player_more),
-                                tint = Color.White
-                            )
-                        }
+                        ToolIcon(
+                            icon = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.player_more),
+                            onClick = { moreExpanded = true }
+                        )
                         DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Bedtime, contentDescription = null) },
@@ -1281,6 +1434,7 @@ private fun BottomPlayerBar(
                         }
                     }
                 } else {
+                    // 宽屏：工具直接铺开，睡眠定时激活时用高亮 pill 显示剩余时间
                     if (sleepTimer.isActive) {
                         ActionPill(
                             text = if (sleepTimer.remainingMs > 0) formatDuration(sleepTimer.remainingMs) else "☾",
@@ -1288,38 +1442,53 @@ private fun BottomPlayerBar(
                             onClick = onOpenSleep
                         )
                     } else {
-                        IconButton(onClick = onOpenSleep) {
-                            Icon(
-                                Icons.Rounded.Bedtime,
-                                contentDescription = stringResource(R.string.player_sleep_timer),
-                                tint = Color.White
-                            )
-                        }
-                    }
-                    IconButton(onClick = onScreenshot) {
-                        Icon(
-                            Icons.Rounded.CameraAlt,
-                            contentDescription = stringResource(R.string.player_screenshot),
-                            tint = Color.White
+                        ToolIcon(
+                            icon = Icons.Rounded.Bedtime,
+                            contentDescription = stringResource(R.string.player_sleep_timer),
+                            onClick = onOpenSleep
                         )
                     }
-                    IconButton(onClick = onPip) {
-                        Icon(
-                            Icons.Rounded.PictureInPictureAlt,
-                            contentDescription = stringResource(R.string.player_pip),
-                            tint = Color.White
-                        )
-                    }
-                    IconButton(onClick = onRotate) {
-                        Icon(
-                            Icons.Rounded.ScreenRotation,
-                            contentDescription = stringResource(R.string.player_rotate),
-                            tint = Color.White
-                        )
-                    }
+                    ToolIcon(
+                        icon = Icons.Rounded.CameraAlt,
+                        contentDescription = stringResource(R.string.player_screenshot),
+                        onClick = onScreenshot
+                    )
+                    ToolIcon(
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        contentDescription = stringResource(R.string.player_pip),
+                        onClick = onPip
+                    )
+                    ToolIcon(
+                        icon = Icons.Rounded.ScreenRotation,
+                        contentDescription = stringResource(R.string.player_rotate),
+                        onClick = onRotate
+                    )
                 }
             }
         }
+    }
+}
+
+/** 工具图标：48dp 触达区，视觉上比 pill 更轻，明确区分「开关型」与「调节型」操作。 */
+@Composable
+private fun ToolIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 

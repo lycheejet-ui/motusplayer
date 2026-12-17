@@ -5,9 +5,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,7 +32,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -57,7 +63,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +76,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -87,6 +100,18 @@ import com.motusplayer.ui.theme.PlayerColors
 import kotlin.math.abs
 
 enum class PlayerPanelTab { SETTINGS, SUBTITLE, AUDIO, EPISODES }
+
+/**
+ * 「快捷设置」标签页的二级分组。
+ *
+ * 根层只保留最高频的倍速与比例，其余全部下沉到各自的详情页，
+ * 避免在 376dp 宽的抽屉里堆成一条需要长距离滚动的长列表。
+ */
+internal enum class QuickGroup(@StringRes val titleRes: Int) {
+    ENGINE(R.string.panel_group_engine),
+    PICTURE(R.string.panel_group_picture),
+    SLEEP(R.string.panel_group_sleep);
+}
 
 /**
  * 自适应播放面板容器：
@@ -142,6 +167,18 @@ fun AdaptivePlayerPanel(
     onSelectChapter: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 「快捷设置」的二级分组状态提升到面板层，
+    // 这样系统返回键可以「先退二级页、再关面板」，与设置页的层级返回保持一致。
+    var quickGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val quickGroup = quickGroupName?.let { n -> QuickGroup.entries.firstOrNull { it.name == n } }
+
+    BackHandler(enabled = visible && quickGroup != null) { quickGroupName = null }
+
+    // 切换离开「快捷设置」标签页时，清空二级页状态，避免下次进入时停在旧的详情页。
+    LaunchedEffect(activeTab) {
+        if (activeTab != PlayerPanelTab.SETTINGS) quickGroupName = null
+    }
+
     if (isLandscape) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
@@ -234,7 +271,9 @@ fun AdaptivePlayerPanel(
                             onSubtitleBottomMargin = onSubtitleBottomMargin,
                             onSubtitleEncoding = onSubtitleEncoding,
                             onSelectEpisode = onSelectEpisode,
-                            onSelectChapter = onSelectChapter
+                            onSelectChapter = onSelectChapter,
+                            quickGroup = quickGroup,
+                            onSelectQuickGroup = { quickGroupName = it?.name }
                         )
                     }
                 }
@@ -301,7 +340,9 @@ fun AdaptivePlayerPanel(
                     onSubtitleBottomMargin = onSubtitleBottomMargin,
                     onSubtitleEncoding = onSubtitleEncoding,
                     onSelectEpisode = onSelectEpisode,
-                    onSelectChapter = onSelectChapter
+                    onSelectChapter = onSelectChapter,
+                    quickGroup = quickGroup,
+                    onSelectQuickGroup = { quickGroupName = it?.name }
                 )
             }
         }
@@ -401,7 +442,9 @@ private fun PlayerPanelBody(
     onSubtitleBottomMargin: (Float) -> Unit,
     onSubtitleEncoding: (String?) -> Unit,
     onSelectEpisode: (Long) -> Unit,
-    onSelectChapter: (Int) -> Unit
+    onSelectChapter: (Int) -> Unit,
+    quickGroup: QuickGroup? = null,
+    onSelectQuickGroup: (QuickGroup?) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -410,9 +453,13 @@ private fun PlayerPanelBody(
     ) {
         when (activeTab) {
             PlayerPanelTab.SETTINGS -> {
-                item { PanelSectionTitle(stringResource(R.string.panel_title_speed)) }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 两级结构：根层只留高频的倍速/比例，其余下沉到二级分组页。
+                // 分组状态由外层持有，以便系统返回键先退二级页再关面板。
+                if (quickGroup == null) {
+                    // 根层必须让三个二级入口在首屏可见：376dp 宽的抽屉可视高度约 344dp，
+                    // 两段「标题 + chips」各占两行就会把入口全部挤到屏幕外。
+                    // 这里把标题压缩为左侧固定标签、chips 单行横滑，整段只占一行。
+                    item { ChipStripWithLabel(stringResource(R.string.panel_title_speed)) {
                         SPEEDS.forEach { s ->
                             DarkFilterChip(
                                 selected = abs(s - speed) < 0.01f,
@@ -420,13 +467,9 @@ private fun PlayerPanelBody(
                                 onClick = { onSpeed(s) }
                             )
                         }
-                    }
-                }
+                    } }
 
-                item { PanelDivider() }
-                item { PanelSectionTitle(stringResource(R.string.panel_title_aspect)) }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { ChipStripWithLabel(stringResource(R.string.panel_title_aspect)) {
                         AspectMode.entries.forEach { mode ->
                             DarkFilterChip(
                                 selected = mode == aspect,
@@ -434,165 +477,196 @@ private fun PlayerPanelBody(
                                 onClick = { onAspect(mode) }
                             )
                         }
-                    }
-                }
+                    } }
 
-                item { PanelDivider() }
-                item { PanelSectionTitle(stringResource(R.string.panel_title_decoder)) }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecoderMode.entries.forEach { mode ->
-                            DarkFilterChip(
-                                selected = mode == decoder,
-                                label = stringResource(
-                                    when (mode) {
-                                        DecoderMode.AUTO -> R.string.panel_decoder_auto
-                                        DecoderMode.HW -> R.string.panel_decoder_hw
-                                        DecoderMode.SW -> R.string.panel_decoder_sw
-                                    }
+                    QuickGroup.entries.forEach { g ->
+                        item(key = "grp-${g.name}") {
+                            PanelNavRow(
+                                title = stringResource(g.titleRes),
+                                summary = quickSummary(
+                                    group = g,
+                                    engineKind = engineKind,
+                                    decoder = decoder,
+                                    videoEq = videoEq,
+                                    deband = deband,
+                                    interpolation = interpolation,
+                                    sleepTimer = sleepTimer,
+                                    backgroundAudio = backgroundAudio
                                 ),
-                                onClick = { onDecoder(mode) }
+                                onClick = { onSelectQuickGroup(g) }
                             )
                         }
                     }
-                    if (!activeDecoderName.isNullOrBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.panel_decoder_active, activeDecoderName),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PlayerColors.accent
+                } else {
+                    item {
+                        PanelBackRow(
+                            label = stringResource(R.string.panel_back_to_quick),
+                            onClick = { onSelectQuickGroup(null) }
                         )
                     }
-                }
+                    item { PanelSectionTitle(stringResource(quickGroup.titleRes)) }
 
-                item { PanelDivider() }
-                item { PanelSectionTitle(stringResource(R.string.panel_title_engine)) }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EngineKind.entries.forEach { kind ->
-                            DarkFilterChip(
-                                selected = kind == engineKind,
-                                label = stringResource(
-                                    when (kind) {
-                                        EngineKind.MPV -> R.string.player_engine_mpv
-                                        EngineKind.MEDIA3 -> R.string.player_engine_media3
-                                        EngineKind.SYSTEM -> R.string.player_engine_system
+                    when (quickGroup) {
+                        QuickGroup.ENGINE -> {
+                            item {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    DecoderMode.entries.forEach { mode ->
+                                        DarkFilterChip(
+                                            selected = mode == decoder,
+                                            label = stringResource(
+                                                when (mode) {
+                                                    DecoderMode.AUTO -> R.string.panel_decoder_auto
+                                                    DecoderMode.HW -> R.string.panel_decoder_hw
+                                                    DecoderMode.SW -> R.string.panel_decoder_sw
+                                                }
+                                            ),
+                                            onClick = { onDecoder(mode) }
+                                        )
                                     }
-                                ),
-                                onClick = { onSelectEngine(kind) }
-                            )
-                        }
-                    }
-                }
-
-                if (engineKind == EngineKind.MPV) {
-                    item { PanelDivider() }
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PanelSectionTitle(
-                                stringResource(R.string.panel_title_video_enhance),
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { onVideoEq(VideoEq()) }) {
-                                Text(stringResource(R.string.panel_eq_reset), color = PlayerColors.gold)
+                                }
+                                if (!activeDecoderName.isNullOrBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.panel_decoder_active, activeDecoderName),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PlayerColors.accent
+                                    )
+                                }
+                            }
+                            item { PanelDivider() }
+                            item {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    EngineKind.entries.forEach { kind ->
+                                        DarkFilterChip(
+                                            selected = kind == engineKind,
+                                            label = stringResource(
+                                                when (kind) {
+                                                    EngineKind.MPV -> R.string.player_engine_mpv
+                                                    EngineKind.MEDIA3 -> R.string.player_engine_media3
+                                                    EngineKind.SYSTEM -> R.string.player_engine_system
+                                                }
+                                            ),
+                                            onClick = { onSelectEngine(kind) }
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-                    item {
-                        PanelSwitchRow(
-                            label = stringResource(R.string.panel_deband),
-                            desc = stringResource(R.string.panel_deband_desc),
-                            checked = deband,
-                            onChange = onDeband
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        PanelSwitchRow(
-                            label = stringResource(R.string.panel_interpolation),
-                            desc = stringResource(R.string.panel_interpolation_desc),
-                            checked = interpolation,
-                            onChange = onInterpolation
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        EqSlider(
-                            label = stringResource(R.string.panel_eq_brightness),
-                            value = videoEq.brightness,
-                            onChange = { onVideoEq(videoEq.copy(brightness = it)) }
-                        )
-                        EqSlider(
-                            label = stringResource(R.string.panel_eq_contrast),
-                            value = videoEq.contrast,
-                            onChange = { onVideoEq(videoEq.copy(contrast = it)) }
-                        )
-                        EqSlider(
-                            label = stringResource(R.string.panel_eq_saturation),
-                            value = videoEq.saturation,
-                            onChange = { onVideoEq(videoEq.copy(saturation = it)) }
-                        )
-                        EqSlider(
-                            label = stringResource(R.string.panel_eq_gamma),
-                            value = videoEq.gamma,
-                            onChange = { onVideoEq(videoEq.copy(gamma = it)) }
-                        )
-                    }
-                }
 
-                item { PanelDivider() }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PanelSectionTitle(stringResource(R.string.panel_title_sleep), modifier = Modifier.weight(1f))
-                        if (sleepTimer.isActive && sleepTimer.remainingMs > 0L) {
-                            Text(
-                                text = formatDuration(sleepTimer.remainingMs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PlayerColors.accent
-                            )
+                        QuickGroup.PICTURE -> {
+                            if (engineKind != EngineKind.MPV) {
+                                item {
+                                    Text(
+                                        text = stringResource(R.string.panel_picture_requires_mpv),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.65f)
+                                    )
+                                }
+                            } else {
+                                item {
+                                    PanelSwitchRow(
+                                        label = stringResource(R.string.panel_deband),
+                                        desc = stringResource(R.string.panel_deband_desc),
+                                        checked = deband,
+                                        onChange = onDeband
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    PanelSwitchRow(
+                                        label = stringResource(R.string.panel_interpolation),
+                                        desc = stringResource(R.string.panel_interpolation_desc),
+                                        checked = interpolation,
+                                        onChange = onInterpolation
+                                    )
+                                }
+                                item { PanelDivider() }
+                                item {
+                                    EqSlider(
+                                        label = stringResource(R.string.panel_eq_brightness),
+                                        value = videoEq.brightness,
+                                        onChange = { onVideoEq(videoEq.copy(brightness = it)) }
+                                    )
+                                    EqSlider(
+                                        label = stringResource(R.string.panel_eq_contrast),
+                                        value = videoEq.contrast,
+                                        onChange = { onVideoEq(videoEq.copy(contrast = it)) }
+                                    )
+                                    EqSlider(
+                                        label = stringResource(R.string.panel_eq_saturation),
+                                        value = videoEq.saturation,
+                                        onChange = { onVideoEq(videoEq.copy(saturation = it)) }
+                                    )
+                                    EqSlider(
+                                        label = stringResource(R.string.panel_eq_gamma),
+                                        value = videoEq.gamma,
+                                        onChange = { onVideoEq(videoEq.copy(gamma = it)) }
+                                    )
+                                }
+                                if (videoEq != VideoEq() || deband || interpolation) {
+                                    item {
+                                        TextButton(onClick = {
+                                            onVideoEq(VideoEq())
+                                            if (deband) onDeband(false)
+                                            if (interpolation) onInterpolation(false)
+                                        }) {
+                                            Text(
+                                                stringResource(R.string.panel_eq_reset),
+                                                color = PlayerColors.gold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SleepTimerOption.entries.forEach { opt ->
-                            DarkFilterChip(
-                                selected = sleepTimer.option == opt,
-                                label = stringResource(opt.labelRes()),
-                                onClick = { onSleepTimer(opt) }
-                            )
-                        }
-                    }
-                }
 
-                item { PanelDivider() }
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_background_audio),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_background_audio_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.65f)
-                            )
+                        QuickGroup.SLEEP -> {
+                            item {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SleepTimerOption.entries.forEach { opt ->
+                                        DarkFilterChip(
+                                            selected = sleepTimer.option == opt,
+                                            label = stringResource(opt.labelRes()),
+                                            onClick = { onSleepTimer(opt) }
+                                        )
+                                    }
+                                }
+                                if (sleepTimer.isActive && sleepTimer.remainingMs > 0L) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = formatDuration(sleepTimer.remainingMs),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PlayerColors.accent
+                                    )
+                                }
+                            }
+                            item { PanelDivider() }
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.settings_background_audio),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_background_audio_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = backgroundAudio,
+                                        onCheckedChange = onBackgroundAudio,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color(0xFF062621),
+                                            checkedTrackColor = PlayerColors.accent
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        Switch(
-                            checked = backgroundAudio,
-                            onCheckedChange = onBackgroundAudio,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF062621),
-                                checkedTrackColor = PlayerColors.accent
-                            )
-                        )
                     }
                 }
             }
@@ -995,6 +1069,166 @@ private fun PanelSectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PanelDivider() {
     HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+}
+
+/**
+ * 「左侧固定标签 + 右侧单行横滑 chips」的组合式小节。
+ *
+ * 抽屉可视高度只有约 344dp。原先「标题独占一行 + chips 独占一行」的两段小节
+ * 合计约 210px，足以把第三个二级入口顶出首屏。把标签收进行首后，
+ * 每个小节从两行压到一行，根层才有空间一屏放下全部入口。
+ */
+@Composable
+private fun ChipStripWithLabel(
+    label: String,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = PlayerColors.accent,
+            maxLines = 1,
+            modifier = Modifier.padding(end = 8.dp)
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+}
+
+/**
+ * 二级分组入口行：左侧标题 + 当前值摘要，右侧箭头。
+ * 摘要让用户在根层就能判断「要不要进去改」，不必逐页翻看。
+ */
+@Composable
+private fun PanelNavRow(
+    title: String,
+    summary: String,
+    onClick: () -> Unit
+) {
+    // 单行布局：标题在左，当前值摘要紧跟其后并靠右对齐。
+    // 抽屉可视高度仅 918px（约 344dp），双行入口三个就吃掉 200px 以上，
+    // 会把最后一个入口挤出首屏 —— 单行是根层能一屏容纳三个入口的前提。
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.62f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .size(18.dp)
+        )
+    }
+}
+
+/** 二级页顶部的返回行：回到「快捷设置」根层而不是直接关掉整个面板。 */
+@Composable
+private fun PanelBackRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.8f),
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.8f)
+        )
+    }
+}
+
+/** 根层每个入口的当前值摘要。 */
+@Composable
+private fun quickSummary(
+    group: QuickGroup,
+    engineKind: EngineKind,
+    decoder: DecoderMode,
+    videoEq: VideoEq,
+    deband: Boolean,
+    interpolation: Boolean,
+    sleepTimer: SleepTimerState,
+    backgroundAudio: Boolean
+): String = when (group) {
+    QuickGroup.ENGINE -> stringResource(
+        R.string.panel_summary_engine,
+        stringResource(
+            when (engineKind) {
+                EngineKind.MPV -> R.string.player_engine_mpv
+                EngineKind.MEDIA3 -> R.string.player_engine_media3
+                EngineKind.SYSTEM -> R.string.player_engine_system
+            }
+        ),
+        stringResource(
+            when (decoder) {
+                DecoderMode.AUTO -> R.string.panel_decoder_auto
+                DecoderMode.HW -> R.string.panel_decoder_hw
+                DecoderMode.SW -> R.string.panel_decoder_sw
+            }
+        )
+    )
+
+    QuickGroup.PICTURE -> {
+        if (engineKind != EngineKind.MPV) {
+            stringResource(R.string.panel_summary_picture_off)
+        } else {
+            val adjusted = listOf(
+                videoEq.brightness, videoEq.contrast, videoEq.saturation, videoEq.gamma
+            ).count { it != 0 }
+            stringResource(R.string.panel_eq_adjusted, adjusted)
+        }
+    }
+
+    QuickGroup.SLEEP -> stringResource(
+        R.string.panel_summary_sleep,
+        stringResource(sleepTimer.option.labelRes()),
+        stringResource(
+            if (backgroundAudio) R.string.settings_gesture_on else R.string.settings_gesture_off
+        )
+    )
 }
 
 @Composable

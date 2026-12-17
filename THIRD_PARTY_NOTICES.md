@@ -3,7 +3,7 @@
 本文件列出 Motus Player 分发包（APK）中包含的第三方组件、其许可证与上游来源。
 Motus Player 自身以 **GNU General Public License v3.0**（见 `LICENSE`）发布。
 
-本声明针对 **v3.1.1**（versionCode 311）的发布产物。
+本声明针对 **v3.2.0**（versionCode 320）的发布产物。原生库与依赖清单与 v3.1.1 完全相同——两版 APK 内 13 个 `.so` 的大小与 CRC 逐项比对一致（合计 38,359,816 B），3.2.0 仅改动 Kotlin 侧界面代码。
 
 ---
 
@@ -14,7 +14,7 @@ Motus Player 自身以 **GNU General Public License v3.0**（见 `LICENSE`）发
 发布 APK 的 `lib/arm64-v8a/` 中包含 FFmpeg 系列共享库。读取其内嵌的运行时许可横幅：
 
 ```bash
-unzip -o MotusPlayer-v3.1.1-release.apk 'lib/*' -d .
+unzip -o MotusPlayer-v3.2.0-release.apk 'lib/*' -d .
 strings lib/arm64-v8a/libavcodec.so | grep "license:"
 # → libavcodec license: GPL version 3 or later
 ```
@@ -133,8 +133,10 @@ GPLv3 要求向二进制接收者提供**完整对应源码**（Complete Corresp
 ### 4.1 本项目源码
 
 - 仓库：<https://github.com/lycheejet-ui/motusplayer>
-- 标签：`v3.1.1`
+- 已发布标签：`v3.1.1`
 - 下载：<https://github.com/lycheejet-ui/motusplayer/archive/refs/tags/v3.1.1.tar.gz>
+
+> **v3.2.0 的对应源码尚未打标签推送**。该版本仅改动 `feature-ui` 的界面层（设置页与快捷设置改为两级结构、播放器主控制层重构），原生库与全部第三方依赖与 `v3.1.1` 逐字节相同（见文首说明）。在下一次推送前，`v3.1.1` 标签即为其对应源码的可用参考；3.2.0 打标签后本节将更新为指向新标签。
 
 构建方法见 `README.md` 的「构建」小节。
 
@@ -188,10 +190,10 @@ git clone --branch v0.1.12 https://github.com/abdallahmehiz/mpv-android.git
 1. **`libmpv` 精确 commit 未固定**。上游以源码快照构建，未打版本标签。
    上表标注为「v0.1.12 构建快照」。若需严格溯源，应自行从源码重建并记录 commit。
 2. **`libc++_shared.so` 版本**取自 NDK r29 默认值，未从二进制直接验证。
-3. **未做设备安装验证**。v3.1.1 Release 仅完成签名、ZIP 对齐与清单静态校验。
+3. **未做设备安装验证**。v3.2.0 Release 仅完成签名、ZIP 对齐、清单与权限静态校验；本机模拟器为 x86_64，无法安装仅含 `arm64-v8a` 的正式包。
 
 **已完成**：许可证全文已收录至 `LICENSES/`（第 1 版声明中的缺口 3 已关闭）。
 
 ---
 
-*本文件最后更新：2026-12-16，对应 Motus Player v3.1.1*
+*本文件最后更新：2026-12-18，对应 Motus Player v3.2.0*

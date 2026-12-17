@@ -1,6 +1,6 @@
 # Motus Player 架构说明
 
-对应版本 3.1.1（versionCode 311）。本文描述模块边界、依赖方向、内核契约与几个关键实现的取舍。
+对应版本 3.2.0（versionCode 320）。本文描述模块边界、依赖方向、内核契约与几个关键实现的取舍。
 
 ---
 
@@ -227,7 +227,69 @@ val compact = (maxWidth / overlayScale) < 600.dp
 
 ---
 
-## 8. 关键实现陷阱
+## 8. 信息架构：一级入口 / 二级详情
+
+3.2.0 起，设置页与播放器快捷设置都改为两级结构。这不是视觉偏好，而是**固定高度容器下的可用性硬约束**：设置页原先是单列 `LazyColumn` 顺序堆叠 7 张分组卡片（「播放」一张就有 13 个条目），用户必须长距离滚动才能找到目标项；快捷设置抽屉的可视高度只有约 344dp，把全部开关平铺后第三个二级入口会被挤出首屏。
+
+### 8.1 层级不引入导航路由
+
+两处的层级状态都由 Compose 本地状态承载，`AppNavHost.kt` 零改动（导航仍只负责 Home ↔ Player 两个目的地）：
+
+| 层级 | 状态载体 | 返回处理 |
+|---|---|---|
+| 设置页 | `SettingsScreen` 内 `rememberSaveable { mutableStateOf<String?>(null) }`，存 `SettingsCategory` 的**枚举名**而非枚举本身 | `BackHandler`：有选中分类则回一级页，否则退出设置 |
+| 快捷设置 | `PlayerPanels` 内 `quickGroupName: String?`，存 `QuickGroup` 枚举名 | `BackHandler(enabled = visible && quickGroup != null)`：二级页→根层，根层再返回→关闭面板 |
+
+存枚举名而非枚举的原因是 `rememberSaveable` 只能持久化 `Bundle` 可承载的类型，枚举需自带 `Saver`。用 `String?` 可省掉自定义 Saver，且未知名可安全降级为 `null`（回一级页）而非崩溃。
+
+**不引入 Navigation 组件的理由**：设置页与快捷设置都不是独立目的地——前者是 Home 的子页面，后者是播放页上的一个浮层。接入 NavHost 会让「面板打开时切标签」「面板关闭时保留位置」这类局部状态变成全局回退栈问题，收益不足以抵消复杂度。
+
+### 8.2 新增设置项的分流规则
+
+这是改动设置相关代码时必须遵守的约束：
+
+- **新增播放器设置项 → 必须归入 `SettingsCategory` 的既有 7 个分类之一**，不得直接追加到一级页列表。一级页只显示分类名与实时摘要，条目数恒定。
+- **新增快捷设置项 → 必须归入 `QuickGroup` 的既有 3 个分组之一**，不得追加到根层。根层只允许保留高频直控项（当前为播放倍速与画面比例两项 chips）。
+- 一级页每个分类的摘要由 `SettingsCategory.summary(settings)` 与 `quickSummary(...)` 从同一份 `GlobalSettings` 派生。**新增分类必须同时提供摘要实现**，否则用户需先进入二级页才知道当前值，两级结构反而增加一次点击。
+
+### 8.3 状态清理时机
+
+快捷设置抽屉与「字幕」「音轨」等标签共用同一个 `visible` 状态。用户从设置根层切到其他标签再切回，若不清空分组状态，会直接落在上一次的二级页，与「点击设置标签」的预期不符：
+
+```kotlin
+LaunchedEffect(activeTab) {
+    if (activeTab != PlayerPanelTab.SETTINGS) quickGroupName = null
+}
+```
+
+设置页无此问题——离开设置页即整个 Composable 出栈，`rememberSaveable` 随之丢弃。
+
+### 8.4 不可用入口隐藏而非置灰
+
+`QuickGroup.PICTURE`（去色带、流畅补帧）只有 MPV 内核支持。根层对该分组的处理是**整项不渲染**，而不是渲染成灰色不可点：
+
+```kotlin
+QuickGroup.entries
+    .filter { it != QuickGroup.PICTURE || engineKind == EngineKind.MPV }
+    .forEach { g -> item(key = "grp-${g.name}") { PanelNavRow(...) } }
+```
+
+一级页是索引，不是能力清单。列出永远点不进去的入口只会让用户反复尝试。二级页内部则相反——保留置灰与说明文案（如 “Picture enhancement is available with the MPV engine only.”），因为用户是从这里进来的，需要知道为什么空。
+
+### 8.5 固定高度容器里的空间优化顺序
+
+这是本轮两次尝试得出的结论，**顺序不可颠倒**：
+
+1. **先减「行数」**——把「标题行 + 内容行」合并为「左侧固定标签 + 右侧单行横滑内容」（`ChipStripWithLabel`），把「标题 + 摘要」双行入口改为单行右对齐摘要（`PanelNavRow`）。本轮共释放约 300px。
+2. **再考虑减「间距」**——删除分隔线、内边距 12dp→9dp 之类的微调，本轮实测仅省 33px。
+
+原因很直接：间距调整的收益是「行数 × 每行省下的 dp」，量级在 10 数量级；行数调整一次就消掉一整行（约 56–80dp）。在 344dp 的可视高度里，前者不可能补上 300px 的缺口。
+
+配套手段：chips 行改为 `horizontalScroll(rememberScrollState())` 单行横滑，而不是 `FlowRow` 折行——折行会让行数随选项数量增长，破坏「行数固定」这个前提。
+
+---
+
+## 9. 关键实现陷阱
 
 这些是实际踩过的问题，改动相关代码时需注意：
 
@@ -244,7 +306,7 @@ val compact = (maxWidth / overlayScale) < 600.dp
 
 ---
 
-## 9. 构建配置要点
+## 10. 构建配置要点
 
 - **版本单一来源**：所有依赖版本只在 `gradle/libs.versions.toml` 出现一次。
 - **签名强制**：`app/build.gradle.kts` 在 release 打包前检查 `keystore.properties` 是否存在，缺失则直接 `error(...)`，**不会**回退到 debug 签名。
@@ -254,7 +316,7 @@ val compact = (maxWidth / overlayScale) < 600.dp
 
 ---
 
-## 10. 已知技术债
+## 11. 已知技术债
 
 | 项 | 状态 |
 |---|---|
@@ -265,7 +327,7 @@ val compact = (maxWidth / overlayScale) < 600.dp
 
 ---
 
-## 11. 相关文档
+## 12. 相关文档
 
 - [README.md](../README.md) — 项目介绍、构建说明
 - [V2_NOTES.md](../V2_NOTES.md) — 规格冲突裁决、FR 实现状态、踩坑记录

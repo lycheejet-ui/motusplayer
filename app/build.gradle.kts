@@ -22,8 +22,8 @@ android {
         applicationId = "com.motusplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 311
-        versionName = "3.1.1"
+        versionCode = 320
+        versionName = "3.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // D-05：仅打包 arm64-v8a

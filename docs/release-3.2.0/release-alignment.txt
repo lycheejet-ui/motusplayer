@@ -1,0 +1,4 @@
+=== zipalign check (release) ===
+45200039 res/zq.xml (OK - compressed)
+45200352 resources.arsc (OK)
+Verification successful
