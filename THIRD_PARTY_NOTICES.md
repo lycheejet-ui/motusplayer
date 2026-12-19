@@ -133,10 +133,10 @@ GPLv3 要求向二进制接收者提供**完整对应源码**（Complete Corresp
 ### 4.1 本项目源码
 
 - 仓库：<https://github.com/lycheejet-ui/motusplayer>
-- 已发布标签：`v3.1.1`
-- 下载：<https://github.com/lycheejet-ui/motusplayer/archive/refs/tags/v3.1.1.tar.gz>
+- 已发布标签：`v3.2.0`（最新）、`v3.1.1`
+- 下载：<https://github.com/lycheejet-ui/motusplayer/archive/refs/tags/v3.2.0.tar.gz>
 
-> **v3.2.0 的对应源码已推送至 `main`（发布提交 `8abbca7`），但尚未打标签**。该版本仅改动 `feature-ui` 的界面层（设置页与快捷设置改为两级结构、播放器主控制层重构），原生库与全部第三方依赖与 `v3.1.1` 逐字节相同（见文首说明）。`8abbca7` 之后的提交为 3.2.0 之后的修复，不属于 3.2.0 产物；3.2.0 打标签后本节将更新为指向新标签。
+> **v3.2.0 的对应源码即标签 `v3.2.0`（指向发布提交 `8abbca7`）**。该版本仅改动 `feature-ui` 的界面层（设置页与快捷设置改为两级结构、播放器主控制层重构），原生库与全部第三方依赖与 `v3.1.1` 逐字节相同（见文首说明）。`8abbca7` 之后的 `main` 提交为 3.2.0 之后的修复，不属于 3.2.0 产物。
 
 构建方法见 `README.md` 的「构建」小节。
 
