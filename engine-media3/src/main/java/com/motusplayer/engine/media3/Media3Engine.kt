@@ -377,9 +377,12 @@ class Media3Engine(
 
         val position = player.currentPosition
         val playing = player.playWhenReady
+        val speed = player.playbackParameters.speed
         player.setMediaItem(buildMediaItem(spec), position)
+        player.setPlaybackSpeed(speed)
         player.playWhenReady = playing
         player.prepare()
+        _state.value = _state.value.copy(status = Status.PREPARING, activeDecoderName = null)
     }
 
     override fun replaceExternalSubtitles(subtitles: List<ExternalSubtitleSpec>) {
@@ -394,6 +397,7 @@ class Media3Engine(
         player.setPlaybackSpeed(speed)
         player.playWhenReady = playing
         player.prepare()
+        _state.value = _state.value.copy(status = Status.PREPARING, activeDecoderName = null)
     }
 
     /** 把待挂载字幕写进 MediaItem（每次重建 MediaItem 都要带全） */
@@ -586,11 +590,15 @@ class Media3Engine(
                     bitmap,
                     { result ->
                         if (result == android.view.PixelCopy.SUCCESS) cont.resume(bitmap)
-                        else cont.resume(null)
+                        else {
+                            bitmap.recycle()
+                            cont.resume(null)
+                        }
                     },
                     mainHandler
                 )
             } catch (_: Exception) {
+                bitmap.recycle()
                 cont.resume(null)
             }
         }

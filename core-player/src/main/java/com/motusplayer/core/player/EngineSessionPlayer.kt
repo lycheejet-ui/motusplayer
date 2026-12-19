@@ -140,8 +140,12 @@ class EngineSessionPlayer(
             .setContentBufferedPositionMs(
                 PositionSupplier {
                     val st = engine?.state?.value
-                    val total = st?.durationMs ?: -1L
-                    if (total > 0L) total else (st?.positionMs ?: 0L)
+                    // Buffered position is independent from duration. Reporting
+                    // the total duration makes every item look fully buffered,
+                    // which breaks notification/remote seek clients for local
+                    // files that are still being read or prepared.
+                    val buffered = st?.bufferedMs ?: 0L
+                    if (buffered > 0L) buffered else (st?.positionMs ?: 0L)
                 }
             )
             .setPlaybackState(playback.status.toMedia3State())

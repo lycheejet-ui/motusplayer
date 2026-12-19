@@ -970,8 +970,11 @@ class MpvEngine(
 
         private fun ensureAssetsCopied(context: Context) {
             if (assetsCopied) return
-            runCatching { Utils.copyAssets(context) }
-            assetsCopied = true
+            // Keep the flag false after a failed copy so a later engine
+            // creation can retry instead of permanently using incomplete assets.
+            if (runCatching { Utils.copyAssets(context) }.isSuccess) {
+                assetsCopied = true
+            }
         }
     }
 }

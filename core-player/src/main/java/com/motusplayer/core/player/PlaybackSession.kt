@@ -180,7 +180,12 @@ class PlaybackSession(
     ) {
         restoreTrackJob?.cancel()
         eventJob?.cancel()
-        engine?.release()
+        // Detach the old engine before creating the replacement. If creation fails,
+        // retaining a released instance would let callers send commands to a dead
+        // engine and would leave the session reporting stale playback state.
+        val previousEngine = engine
+        engine = null
+        previousEngine?.release()
 
         val created = runCatching {
             engineManager.create(
@@ -389,7 +394,7 @@ class PlaybackSession(
             spec = spec,
             prefs = prefs,
             startPositionMs = snapshot.positionMs,
-            subtitleUris = emptyList()
+            subtitleUris = lastSubtitleUris
         )
 
         // 等待新内核进入 READY/PLAYING 且轨道列表就绪后恢复轨道选择
@@ -477,11 +482,17 @@ class PlaybackSession(
 
     fun selectSubtitle(key: TrackKey?) = engine?.selectSubtitle(key)
 
-    fun addExternalSubtitle(uri: String, language: String?, label: String?) =
+    fun addExternalSubtitle(uri: String, language: String?, label: String?) {
+        lastSubtitleUris = lastSubtitleUris + uri
         engine?.addExternalSubtitle(uri, language, label)
+    }
 
-    fun replaceExternalSubtitles(subtitles: List<ExternalSubtitleSpec>) =
+    fun replaceExternalSubtitles(subtitles: List<ExternalSubtitleSpec>) {
+        // Keep the session snapshot in sync so automatic and explicit engine
+        // switches re-attach the currently active external subtitles.
+        lastSubtitleUris = subtitles.map(ExternalSubtitleSpec::uri)
         engine?.replaceExternalSubtitles(subtitles)
+    }
 
     fun setSubtitleDelay(ms: Long) = engine?.setSubtitleDelay(ms)
 
